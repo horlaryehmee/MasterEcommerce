@@ -45,8 +45,8 @@ class Flutterwave
     /** Flutterwave's hosted checkout lives on flutterwave.com. We only ever redirect customers there. */
     protected const CHECKOUT_DOMAIN = 'flutterwave.com';
 
-    /** In test mode Flutterwave may host its sandbox checkout here instead; never accepted for live payments. */
-    protected const TEST_CHECKOUT_HOSTS = ['ravemodal-dev.herokuapp.com'];
+    /** In test mode Flutterwave hosts its sandbox checkout on these instead; never accepted for live payments. */
+    protected const TEST_CHECKOUT_DOMAINS = ['dev-flutterwave.com', 'ravemodal-dev.herokuapp.com'];
 
     public function name(): string
     {
@@ -348,9 +348,14 @@ class Flutterwave
             return false;
         }
 
-        return $host === self::CHECKOUT_DOMAIN
-            || str_ends_with($host, '.'.self::CHECKOUT_DOMAIN)
-            || ($mode === 'test' && in_array($host, self::TEST_CHECKOUT_HOSTS, true));
+        $domains = $mode === 'test' ? [self::CHECKOUT_DOMAIN, ...self::TEST_CHECKOUT_DOMAINS] : [self::CHECKOUT_DOMAIN];
+        foreach ($domains as $domain) {
+            if ($host === $domain || str_ends_with($host, '.'.$domain)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     protected function request(?string $mode = null): PendingRequest

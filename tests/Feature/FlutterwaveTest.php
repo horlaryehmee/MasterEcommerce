@@ -165,11 +165,27 @@ class FlutterwaveTest extends TestCase
         $this->assertSame('failed', $order->payments()->first()->status);
     }
 
-    public function test_test_mode_accepts_flutterwaves_sandbox_checkout_host(): void
+    #[\PHPUnit\Framework\Attributes\DataProvider('sandboxCheckoutUrls')]
+    public function test_test_mode_accepts_flutterwaves_sandbox_checkout_host(string $url): void
     {
-        $this->fakeInitialize('https://ravemodal-dev.herokuapp.com/v3/hosted/pay/abc123');
+        $this->fakeInitialize($url);
 
-        $this->checkout()->assertRedirect('https://ravemodal-dev.herokuapp.com/v3/hosted/pay/abc123');
+        $this->checkout()->assertRedirect($url);
+    }
+
+    public static function sandboxCheckoutUrls(): array
+    {
+        return [
+            'checkout-v2' => ['https://checkout-v2.dev-flutterwave.com/v3/hosted/pay/abc123'],
+            'ravemodal' => ['https://ravemodal-dev.herokuapp.com/v3/hosted/pay/abc123'],
+        ];
+    }
+
+    public function test_lookalike_domains_are_refused_even_in_test_mode(): void
+    {
+        $this->fakeInitialize('https://evil-dev-flutterwave.com/v3/hosted/pay/abc123');
+
+        $this->checkout()->assertSessionHas('error');
     }
 
     public function test_the_sandbox_host_is_refused_for_live_payments(): void
