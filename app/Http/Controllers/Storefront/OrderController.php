@@ -47,10 +47,12 @@ class OrderController extends StorefrontController
         $token = $order->token;
         $s = BusinessSetting::current();
 
-        // Still confirming (bank transfer, USSD…): ask Paystack again, at most every 10 seconds per payment.
-        $latest = $order->payment_method === 'paystack' && $order->payment_status !== 'paid' ? $order->payments()->first() : null;
+        // Still confirming (bank transfer, USSD…): ask the gateway again, at most every 10 seconds per payment.
+        $gateway = \App\Services\Payments::gateway($order->payment_method);
+        $latest = $gateway && $order->payment_status !== 'paid' ? $order->payments()->first() : null;
+        $gateway = \App\Services\Payments::gateway($latest?->provider) ?? $gateway;
         if ($latest?->status === 'pending' && \Illuminate\Support\Facades\Cache::add('paystack.recheck.'.$latest->id, 1, 10)) {
-            app(\App\Services\Paystack::class)->verify($latest);
+            $gateway->verify($latest);
             $order->refresh();
         }
 
@@ -63,8 +65,8 @@ class OrderController extends StorefrontController
                 'account_name' => $s->bank_account_name,
                 'account_number' => $s->bank_account_number,
             ] : null,
-            // Unpaid Paystack order: "Pay now" starts a fresh, server-verified payment.
-            'payUrl' => $order->awaitsOnlinePayment() && app(\App\Services\Paystack::class)->ready($s) ? route('orders.pay', $order->token) : null,
+            // Unpaid online order: "Pay now" starts a fresh, server-verified payment.
+            'payUrl' => $order->awaitsOnlinePayment() && \App\Services\Payments::gateway($order->payment_method)?->ready($s, $order->currency()) ? route('orders.pay', $order->token) : null,
             'paymentState' => $order->onlinePaymentState(),
             // Bank transfer, not yet reported as paid: the "Complete your payment" step instead of the thank-you page.
             'transferStep' => $order->needsTransferStep() && filled($s->bank_account_number) ? route('orders.payment-sent', $order->token) : null,
@@ -77,6 +79,8 @@ class OrderController extends StorefrontController
                 'max_mb' => (int) (\App\Models\PaymentReceipt::MAX_KB / 1024),
                 'just_uploaded' => (bool) session('receipt_uploaded'),
             ] : null,
+            // Digital products: the download links (once paid; new files appear here too).
+            'downloads' => $order->downloadLinks(),
             'justPlaced' => in_array($token, (array) session('orders', []), true) && $order->created_at?->gt(now()->subHour()),
             // On /order/thanks: the private link to keep (this address only works in this browser, for a while).
             'privateUrl' => $privateUrl ? $order->url() : null,

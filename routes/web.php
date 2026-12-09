@@ -87,6 +87,7 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::get('orders/{order}', [Admin\OrderController::class, 'show'])->name('orders.show');
         Route::get('orders/{order}/email/{type}', [Admin\OrderController::class, 'emailPreview'])->whereIn('type', ['placed', 'owner', 'updated'])->name('orders.email');
         Route::patch('orders/{order}', [Admin\OrderController::class, 'update'])->name('orders.update');
+        Route::post('orders/{order}/downloads/reset', [Admin\OrderController::class, 'resetDownloads'])->name('orders.downloads.reset');
         // Bank-transfer receipts (private files, admins only).
         Route::get('receipts/{receipt}/file', [Admin\ReceiptController::class, 'file'])->name('receipts.file');
         Route::patch('receipts/{receipt}', [Admin\ReceiptController::class, 'update'])->name('receipts.update');
@@ -97,6 +98,8 @@ Route::prefix('admin')->name('admin.')->group(function () {
 
         Route::get('templates', [Admin\TemplateController::class, 'index'])->name('templates.index');
         Route::put('templates', [Admin\TemplateController::class, 'update'])->name('templates.update');
+        Route::post('demo', [Admin\DemoContentController::class, 'store'])->middleware('throttle:5,1')->name('demo.store');
+        Route::delete('demo', [Admin\DemoContentController::class, 'destroy'])->middleware('throttle:5,1')->name('demo.destroy');
 
         Route::post('shipping-zones/reorder', [Admin\ShippingZoneController::class, 'reorder'])->name('shipping-zones.reorder');
         Route::resource('shipping-zones', Admin\ShippingZoneController::class)->except(['index', 'show']);
@@ -109,6 +112,8 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::post('settings/launch/link', [Admin\SettingsController::class, 'newLaunchLink'])->middleware('throttle:10,1')->name('settings.launch-link');
         Route::put('settings/email', [Admin\SettingsController::class, 'update'])->defaults('section', 'email')->middleware('password.confirm:admin.password.confirm,600')->name('settings.email');
         Route::put('settings/code', [Admin\SettingsController::class, 'update'])->defaults('section', 'code')->middleware('password.confirm:admin.password.confirm,600')->name('settings.code');
+        Route::put('settings/multi-currency', [Admin\SettingsController::class, 'updateMultiCurrency'])->name('settings.multi-currency');
+        Route::post('settings/currency/rate', [Admin\SettingsController::class, 'refreshRate'])->middleware('throttle:10,1')->name('settings.currency-rate');
         Route::put('settings/{section}', [Admin\SettingsController::class, 'update'])->name('settings.update');
 
         // One-click updates. Reachable during maintenance mode (bootstrap/app.php).
@@ -168,6 +173,8 @@ Route::post('products/{slug}/reviews', [Storefront\ReviewController::class, 'sto
 Route::get('categories', [Storefront\CategoryController::class, 'index'])->name('categories.index');
 Route::get('categories/{slug}', [Storefront\CategoryController::class, 'show'])->name('categories.show');
 Route::get('search', [Storefront\ProductController::class, 'search'])->middleware('throttle:60,1')->name('search');
+// Shopper's currency switcher (NGN / USD), when the owner has a second currency on.
+Route::post('currency', [Storefront\CurrencyController::class, 'update'])->middleware('throttle:30,1')->name('currency.update');
 
 // Built-in visitor statistics beacon (CSRF-exempt; see bootstrap/app.php). A neutral
 // address, because ad blockers drop requests to paths like /stats/collect and undercount visitors.
@@ -194,11 +201,17 @@ Route::get('order/{token}', [Storefront\OrderController::class, 'show'])->where(
 Route::post('order/{token}/receipt', [Storefront\ReceiptController::class, 'store'])->where('token', '[A-Za-z0-9]{40}')->middleware('throttle:6,1')->name('orders.receipt');
 Route::post('order/{token}/payment-sent', [Storefront\ReceiptController::class, 'reported'])->where('token', '[A-Za-z0-9]{40}')->middleware('throttle:10,1')->name('orders.payment-sent');
 
-// Paystack online payments. Nothing is marked paid until the server has verified it with Paystack.
-Route::post('order/{token}/pay', [Storefront\PaystackController::class, 'pay'])->where('token', '[A-Za-z0-9]{40}')->middleware('throttle:10,1')->name('orders.pay');
+// Digital products: a paid buyer's private download link (limits and expiry in App\Models\OrderDownload).
+Route::get('download/{token}', [Storefront\DownloadController::class, 'show'])->where('token', '[A-Za-z0-9]{48}')->middleware('throttle:30,1')->name('downloads.show');
+
+// Online payments (Paystack, Flutterwave). Nothing is marked paid until the server has verified it with the gateway.
+Route::post('order/{token}/pay', [Storefront\OnlinePaymentController::class, 'pay'])->where('token', '[A-Za-z0-9]{40}')->middleware('throttle:10,1')->name('orders.pay');
 Route::get('payments/paystack/callback', [Storefront\PaystackController::class, 'callback'])->middleware('throttle:30,1')->name('payments.paystack.callback');
 // CSRF-exempt (bootstrap/app.php): authenticated by its HMAC signature instead.
 Route::post('payments/paystack/webhook', [Storefront\PaystackController::class, 'webhook'])->middleware('throttle:120,1')->name('payments.paystack.webhook');
+Route::get('payments/flutterwave/callback', [Storefront\FlutterwaveController::class, 'callback'])->middleware('throttle:30,1')->name('payments.flutterwave.callback');
+// CSRF-exempt (bootstrap/app.php): authenticated by the verif-hash secret instead.
+Route::post('payments/flutterwave/webhook', [Storefront\FlutterwaveController::class, 'webhook'])->middleware('throttle:120,1')->name('payments.flutterwave.webhook');
 
 // Installable shop app: manifest, service worker (must be at the root), offline page, fallback icon.
 // Stateless (PwaController::STATELESS): the browser fetches these in the background.

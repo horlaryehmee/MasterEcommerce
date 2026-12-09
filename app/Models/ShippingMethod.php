@@ -58,7 +58,8 @@ class ShippingMethod extends Model
         if ($this->type !== 'free_shipping') {
             return true;
         }
-        $reachesMinimum = $subtotal >= (float) $this->setting('min_amount', 0);
+        // $subtotal is in the shopper's currency, so the minimum is too.
+        $reachesMinimum = $subtotal >= \App\Support\Currency::amount($this->setting('min_amount', 0));
 
         return match ($this->setting('requires', 'none')) {
             'min_amount' => $reachesMinimum,
@@ -78,8 +79,9 @@ class ShippingMethod extends Model
     public function cost(int $quantity): float
     {
         return match ($this->type) {
-            'flat_rate' => round((float) $this->setting('cost', 0) + (float) $this->setting('per_item', 0) * $quantity, 2),
-            'local_pickup' => round((float) $this->setting('cost', 0), 2),
+            // Converted to the shopper's currency (identity in the store currency).
+            'flat_rate' => round(\App\Support\Currency::amount($this->setting('cost', 0)) + \App\Support\Currency::amount($this->setting('per_item', 0)) * $quantity, 2),
+            'local_pickup' => \App\Support\Currency::amount($this->setting('cost', 0)),
             default => 0.0,
         };
     }
@@ -90,15 +92,15 @@ class ShippingMethod extends Model
         $type = self::TYPES[$this->type] ?? $this->type;
 
         return match ($this->type) {
-            'flat_rate' => $type.' · '.Money::format($this->setting('cost', 0)).((float) $this->setting('per_item', 0) > 0 ? ' + '.Money::format($this->setting('per_item')).'/item' : ''),
+            'flat_rate' => $type.' · '.Money::amount($this->setting('cost', 0)).((float) $this->setting('per_item', 0) > 0 ? ' + '.Money::amount($this->setting('per_item')).'/item' : ''),
             'free_shipping' => match ($this->setting('requires')) {
-                'min_amount' => $type.' over '.Money::format($this->setting('min_amount', 0)),
+                'min_amount' => $type.' over '.Money::amount($this->setting('min_amount', 0)),
                 'coupon' => $type.' with a coupon',
-                'either' => $type.' over '.Money::format($this->setting('min_amount', 0)).' or with a coupon',
-                'both' => $type.' over '.Money::format($this->setting('min_amount', 0)).' with a coupon',
+                'either' => $type.' over '.Money::amount($this->setting('min_amount', 0)).' or with a coupon',
+                'both' => $type.' over '.Money::amount($this->setting('min_amount', 0)).' with a coupon',
                 default => $type,
             },
-            'local_pickup' => $type.((float) $this->setting('cost', 0) > 0 ? ' · '.Money::format($this->setting('cost')) : ''),
+            'local_pickup' => $type.((float) $this->setting('cost', 0) > 0 ? ' · '.Money::amount($this->setting('cost')) : ''),
             default => $type,
         };
     }

@@ -17,7 +17,7 @@ function ReceiptBadge() {
 
 function TestBadge() {
     return (
-        <span className="rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold tracking-wide text-amber-900 uppercase" title="Paid with Paystack test keys: no real money was received">
+        <span className="rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold tracking-wide text-amber-900 uppercase" title="Paid with test keys (Paystack or Flutterwave): no real money was received">
             Test
         </span>
     );
@@ -130,6 +130,7 @@ export default function OrdersIndex({ orders, filters, statuses, paymentStatuses
                                         </td>
                                         <td className="px-4 py-3 whitespace-nowrap">
                                             <span className="font-medium text-zinc-900">{o.total}</span>
+                                            {o.total_in_store_currency && <span className="block text-xs text-zinc-500">≈ {o.total_in_store_currency}</span>}
                                             <span className="block text-xs text-zinc-500">
                                                 {o.item_count} {o.item_count === 1 ? 'item' : 'items'} · {o.fulfilment_label}
                                             </span>
@@ -165,7 +166,10 @@ export default function OrdersIndex({ orders, filters, statuses, paymentStatuses
                                         <span className="min-w-0 flex-1">
                                             <span className="flex items-baseline justify-between gap-2">
                                                 <span className="truncate text-[15px] font-semibold text-zinc-900">{o.customer_name}</span>
-                                                <span className="shrink-0 text-[15px] font-semibold text-zinc-900">{o.total}</span>
+                                                <span className="shrink-0 text-right text-[15px] font-semibold text-zinc-900">
+                                                    {o.total}
+                                                    {o.total_in_store_currency && <span className="block text-xs font-normal text-zinc-500">≈ {o.total_in_store_currency}</span>}
+                                                </span>
                                             </span>
                                             <span className="mt-0.5 flex items-baseline justify-between gap-2 text-xs text-zinc-500">
                                                 <span className="truncate">

@@ -32,6 +32,8 @@ use RuntimeException;
  */
 class Paystack
 {
+    use Concerns\SettlesPayments;
+
     /** Currencies a Paystack account can charge in. */
     public const CURRENCIES = ['NGN', 'GHS', 'ZAR', 'KES', 'USD', 'XOF', 'EGP', 'RWF'];
 
@@ -43,6 +45,22 @@ class Paystack
 
     /** Paystack's hosted checkout. We only ever redirect customers there. */
     protected const CHECKOUT_HOST = 'checkout.paystack.com';
+
+    public function name(): string
+    {
+        return 'Paystack';
+    }
+
+    /** What a key for $mode starts with (shown in admin messages). */
+    public static function secretKeyPrefix(string $mode): string
+    {
+        return "sk_{$mode}_";
+    }
+
+    public static function publicKeyPrefix(string $mode): string
+    {
+        return "pk_{$mode}_";
+    }
 
     /** The mode in use: .env (PAYSTACK_MODE) wins over the dashboard switch. */
     public function mode(?BusinessSetting $s = null): string
@@ -110,12 +128,13 @@ class Paystack
         return (bool) $s->pay_paystack_enabled && $this->mode($s) === 'test';
     }
 
-    /** A key for the current mode and the store's currency is one Paystack can charge. */
-    public function ready(?BusinessSetting $s = null): bool
+    /** A key for the current mode, and a currency (default: the store's) Paystack can charge. */
+    public function ready(?BusinessSetting $s = null, ?string $currency = null): bool
     {
         $s ??= BusinessSetting::current();
+        $currency = strtoupper($currency ?? (string) $s->currency_code);
 
-        return $this->secretKey($s) !== null && in_array(strtoupper((string) $s->currency_code), self::CURRENCIES, true);
+        return $this->secretKey($s) !== null && in_array($currency, self::CURRENCIES, true);
     }
 
     /**
@@ -154,17 +173,6 @@ class Paystack
             in_array($response->status(), [401, 403], true) => 'Paystack rejected this key. It may be mistyped or revoked: copy it again from Paystack → Settings → API Keys & Webhooks.',
             default => 'Paystack couldn’t check this key right now (error '.$response->status().'). Please try again in a moment.',
         };
-    }
-
-    /** 12345.6 / "12345.60" → 1234560 (kobo), exactly — no floating-point rounding. */
-    public static function toSubunit(string|int|float $amount): int
-    {
-        $text = is_string($amount) ? trim($amount) : number_format((float) $amount, 2, '.', '');
-        if (! preg_match('/^(\d{1,15})(?:\.(\d{1,2})\d*)?$/', $text, $m)) {
-            throw new RuntimeException('Invalid amount.');
-        }
-
-        return (int) $m[1] * 100 + (int) str_pad($m[2] ?? '0', 2, '0');
     }
 
     /**
@@ -280,81 +288,6 @@ class Paystack
         }
 
         return $this->settle($payment, $response->json('data'));
-    }
-
-    /**
-     * Record a verified transaction. Only marks the order paid when every
-     * detail matches what we asked for; anything odd is flagged for review.
-     */
-    protected function settle(Payment $payment, array $data): Payment
-    {
-        return DB::transaction(function () use ($payment, $data) {
-            /** @var Payment $payment */
-            $payment = Payment::query()->lockForUpdate()->findOrFail($payment->id);
-            if ($payment->status === 'success') {
-                return $payment;
-            }
-            $order = Order::query()->lockForUpdate()->findOrFail($payment->order_id);
-
-            $status = (string) ($data['status'] ?? '');
-            $paid = (int) ($data['amount'] ?? 0);
-            $payment->forceFill([
-                'gateway_id' => isset($data['id']) ? (string) $data['id'] : null,
-                'channel' => isset($data['channel']) ? Str::limit((string) $data['channel'], 40, '') : null,
-                'amount_paid' => $paid ?: null,
-                'message' => Str::limit((string) ($data['gateway_response'] ?? ''), 250) ?: null,
-                'verified_at' => now(),
-            ]);
-
-            if ($status !== 'success') {
-                $payment->status = in_array($status, ['failed', 'abandoned'], true) ? $status : 'pending';
-                $payment->save();
-
-                return $payment;
-            }
-
-            $problems = array_filter([
-                ($data['reference'] ?? null) !== $payment->reference ? 'reference' : null,
-                $paid !== $payment->amount ? 'amount' : null,
-                strtoupper((string) ($data['currency'] ?? '')) !== $payment->currency ? 'currency' : null,
-                $payment->mode && isset($data['domain']) && $data['domain'] !== $payment->mode ? 'mode' : null,
-            ]);
-
-            if ($problems) {
-                $payment->status = 'flagged';
-                $payment->message = 'Mismatch: '.implode(', ', $problems).'. Not marked as paid; check in your Paystack dashboard.';
-                $payment->save();
-                Log::critical('Paystack payment mismatch', ['order' => $order->number, 'reference' => $payment->reference, 'problems' => $problems, 'expected' => $payment->amount, 'paid' => $paid]);
-                DB::afterCommit(fn () => app(AdminAlerts::class)->paymentFlagged($payment->setRelation('order', $order)));
-
-                return $payment;
-            }
-
-            $payment->status = 'success';
-            $payment->save();
-
-            if ($order->payment_status !== 'paid') {
-                $wasAwaiting = in_array($order->status, ['awaiting_payment', 'cancelled'], true);
-                $order->payment_status = 'paid';
-                $order->paid_at = now();
-                // Now a real order to fulfil. (Even one auto-cancelled while unpaid: the money arrived.)
-                if ($wasAwaiting) {
-                    $order->status = 'pending';
-                }
-                $order->save();
-                // First confirmation for the customer and the owner, now that it's paid.
-                DB::afterCommit(function () use ($order, $wasAwaiting) {
-                    if ($wasAwaiting) {
-                        app(OrderMailer::class)->placed($order->load('items'));
-                        app(AdminAlerts::class)->newOrder($order);
-                    } else {
-                        app(OrderMailer::class)->updated($order);
-                    }
-                });
-            }
-
-            return $payment;
-        });
     }
 
     /** Constant-time check of the x-paystack-signature header against the raw request body. */

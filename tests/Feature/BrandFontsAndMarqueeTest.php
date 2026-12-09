@@ -68,11 +68,11 @@ class BrandFontsAndMarqueeTest extends TestCase
 
     public function test_any_google_font_can_be_typed_but_names_are_sanitised(): void
     {
-        $this->branding(['heading_font' => '  Space   Grotesk ', 'body_font' => 'Plus Jakarta Sans'])->assertSessionHasNoErrors();
+        $this->branding(['heading_font' => '  Bricolage   Grotesque ', 'body_font' => 'Plus Jakarta Sans'])->assertSessionHasNoErrors();
         $s = BusinessSetting::current()->fresh();
-        $this->assertSame('Space Grotesk', $s->heading_font);
+        $this->assertSame('Bricolage Grotesque', $s->heading_font);
         $this->assertNull($s->body_font, 'Choosing the built-in font stores nothing.');
-        $this->assertSame('https://fonts.googleapis.com/css2?family=Space+Grotesk&display=swap', Fonts::stylesheetUrl([$s->heading_font]));
+        $this->assertSame('https://fonts.googleapis.com/css2?family=Bricolage+Grotesque&display=swap', Fonts::stylesheetUrl([$s->heading_font]));
 
         // Font names end up in CSS and a URL: nothing but letters, digits and spaces.
         foreach (["Inter'; } body { display:none", 'Lato</style><script>', 'Roboto&family=x'] as $bad) {

@@ -124,7 +124,7 @@ class Shipping
                     'type' => $m->type,
                     'title' => $m->title,
                     'cost' => $cost,
-                    'cost_label' => $cost > 0 ? Money::format($cost) : 'Free',
+                    'cost_label' => $cost > 0 ? Money::format($cost) : 'Free', // $cost is already in the shopper's currency
                     'address' => $m->type === 'local_pickup' ? $m->setting('address') : null,
                     'zone' => $zone->is_fallback ? null : $zone->name,
                     'method' => $m,
@@ -143,7 +143,7 @@ class Shipping
         // "Minimum AND coupon" isn't reachable by spending more, so it gives no hint.
         $free = $zone?->methods->first(fn (ShippingMethod $m) => $m->is_enabled && $m->type === 'free_shipping' && in_array($m->setting('requires'), ['min_amount', 'either'], true));
 
-        return $free ? (float) $free->setting('min_amount') : null;
+        return $free ? \App\Support\Currency::amount($free->setting('min_amount')) : null;
     }
 
     /**

@@ -19,6 +19,20 @@ Schedule::command('stats:prune')->dailyAt('03:30');
 // Online-payment orders never paid: re-check with Paystack, then cancel (frees held coupon uses).
 Schedule::command('orders:cancel-unpaid')->hourly()->withoutOverlapping();
 
+// Second currency (USD ↔ NGN) on an automatic rate: refresh it a few times a day (the free sources update daily).
+Artisan::command('currency:update-rate {--force : Apply the new rate even if it changed a lot}', function (\App\Services\ExchangeRates $rates) {
+    $result = $rates->refresh(force: (bool) $this->option('force'));
+    $result['ok'] ? $this->info($result['message']) : $this->warn($result['message']);
+
+    return $result['ok'] ? 0 : 1;
+})->purpose('Update the automatic USD exchange rate');
+Schedule::command('currency:update-rate')->everySixHours()->withoutOverlapping()
+    ->when(function () {
+        $s = \App\Models\BusinessSetting::current();
+
+        return $s->multi_currency_enabled && $s->currency_rate_mode === 'auto';
+    });
+
 /*
 | Update agent (Admin → Updates → Update server). Runs every minute but only
 | contacts the update server every few minutes (the interval it asks for),

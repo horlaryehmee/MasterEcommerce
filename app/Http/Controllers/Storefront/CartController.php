@@ -63,7 +63,7 @@ class CartController extends StorefrontController
             'line' => Cart::key($product, $variant),
             'name' => $product->name,
             'variant' => $variant?->label(),
-            'price' => Money::format($variant ? $variant->price : $product->price),
+            'price' => Money::price($variant ? $variant->price : $product->price),
             'image' => Media::url(($variant?->image ?? $product->primaryImage)?->path, 'sm'),
             'quantity' => $this->cart->quantityOf($product, $variant),
         ]);

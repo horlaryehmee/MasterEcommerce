@@ -115,15 +115,16 @@ class DemoReviewSeeder extends Seeder
             }
 
             foreach ($reviews as $review) {
-                $this->create($product, $review, 'approved');
+                static::make($product, $review, 'approved');
             }
             if ($waiting = static::waiting()[$slug] ?? null) {
-                $this->create($product, $waiting, 'pending');
+                static::make($product, $waiting, 'pending');
             }
         }
     }
 
-    protected function create(Product $product, array $r, string $status): void
+    /** Create one review: [rating, name, title, body, hours ago, verified]. */
+    public static function make(Product $product, array $r, string $status): void
     {
         [$rating, $name, $title, $body, $hoursAgo, $verified] = $r;
 

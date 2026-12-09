@@ -1,5 +1,5 @@
 import { Link, router, usePage } from '@inertiajs/react';
-import { ArrowRight, Check, Loader2, ShoppingBag, SlidersHorizontal } from 'lucide-react';
+import { ArrowRight, Check, Download, Loader2, ShoppingBag, SlidersHorizontal } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useAddToCart } from '@/lib/cart';
 import Img from './Img';
@@ -12,6 +12,7 @@ const AVAILABILITY_STYLES = {
     on_request: 'bg-sky-500',
     pre_order: 'bg-violet-500',
     out_of_stock: 'bg-stone-400',
+    digital: 'bg-brand',
 };
 
 export function AvailabilityLabel({ value, label, className = '' }) {
@@ -183,7 +184,7 @@ function ModernCard({ product, eager, quickAdd, soldOut, note, preview, frame })
                 <div className="mt-1.5">
                     <PriceTag price={product.price} compareAt={product.compare_at_price} from={product.price_from} />
                 </div>
-                {note && <AvailabilityLabel value={product.availability} label={note} className="mt-1.5" />}
+                {note && <AvailabilityLabel value={product.is_digital ? 'digital' : product.availability} label={note} className="mt-1.5" />}
             </div>
         </article>
     );
@@ -202,7 +203,7 @@ function ClassicCard({ product, eager, quickAdd, soldOut, note, frame }) {
                 <div className="mt-1.5">
                     <PriceTag price={product.price} compareAt={product.compare_at_price} from={product.price_from} />
                 </div>
-                {(note || soldOut) && <AvailabilityLabel value={product.availability} label={soldOut ? 'Out of stock' : note} className="mt-1.5" />}
+                {(note || soldOut) && <AvailabilityLabel value={product.is_digital && !soldOut ? 'digital' : product.availability} label={soldOut ? 'Out of stock' : note} className="mt-1.5" />}
                 <div className="mt-auto">
                     {quickAdd ? (
                         <BlockButton product={product} />
@@ -229,7 +230,7 @@ function BoxedCard({ product, eager, quickAdd, soldOut, note, frame }) {
             <div className="flex flex-1 flex-col px-1.5 pt-3 pb-1.5">
                 <Category product={product} />
                 <Title product={product} className="mt-1" />
-                {note && <AvailabilityLabel value={product.availability} label={note} className="mt-1.5" />}
+                {note && <AvailabilityLabel value={product.is_digital ? 'digital' : product.availability} label={note} className="mt-1.5" />}
                 <div className="mt-auto flex items-end justify-between gap-2 pt-3">
                     <PriceTag price={product.price} compareAt={product.compare_at_price} from={product.price_from} />
                     {quickAdd ? (
@@ -276,7 +277,7 @@ function PortraitCard({ product, eager, quickAdd, soldOut, note, preview, frame 
                 <div className="mt-1">
                     <PriceTag price={product.price} compareAt={product.compare_at_price} from={product.price_from} />
                 </div>
-                {note && <AvailabilityLabel value={product.availability} label={note} className="mt-1" />}
+                {note && <AvailabilityLabel value={product.is_digital ? 'digital' : product.availability} label={note} className="mt-1" />}
             </div>
         </article>
     );
@@ -296,14 +297,67 @@ function SoftCard({ product, eager, quickAdd, soldOut, note, frame }) {
                 <div className="mt-1.5 flex justify-center">
                     <PriceTag price={product.price} compareAt={product.compare_at_price} from={product.price_from} />
                 </div>
-                {note && <AvailabilityLabel value={product.availability} label={note} className="mt-1.5" />}
+                {note && <AvailabilityLabel value={product.is_digital ? 'digital' : product.availability} label={note} className="mt-1.5" />}
                 <div className="mt-auto pt-3">{quickAdd ? <IconButton product={product} /> : <span className="block h-10" aria-hidden />}</div>
             </div>
         </article>
     );
 }
 
-const CARDS = { modern: ModernCard, classic: ClassicCard, boxed: BoxedCard, portrait: PortraitCard, soft: SoftCard };
+/** File formats on the cover ("PDF", "ZIP"): digital products only. */
+function Formats({ product }) {
+    if (!product.formats?.length) return null;
+    return (
+        <div className="pointer-events-none absolute right-2.5 bottom-2.5 flex flex-wrap justify-end gap-1">
+            {product.formats.slice(0, 3).map((f) => (
+                <span key={f} className="rounded-md bg-stone-950/75 px-1.5 py-0.5 font-mono text-[10px] leading-4 font-semibold tracking-wide text-white backdrop-blur">
+                    {f}
+                </span>
+            ))}
+        </div>
+    );
+}
+
+/**
+ * Digital (Pixel template): a landscape cover like a course or template preview,
+ * file formats on the image, and "Instant download" under the price.
+ */
+function DigitalCard({ product, eager, quickAdd, soldOut, note, frame }) {
+    return (
+        <article {...frame} className="card-box group relative flex flex-col overflow-hidden rounded-2xl border border-stone-200 bg-white transition duration-300 hover:-translate-y-1 hover:border-stone-300 hover:shadow-xl hover:shadow-stone-900/10 [@media(hover:none)]:active:scale-[0.98]">
+            <div className="card-media relative aspect-[4/3] overflow-hidden bg-surface">
+                <Picture product={product} eager={eager} soldOut={soldOut} />
+                <Badges product={product} />
+                {soldOut ? <SoldOutChip /> : <Formats product={product} />}
+            </div>
+            <div className="flex flex-1 flex-col p-3 sm:p-4">
+                <Category product={product} />
+                <Title product={product} rounded="after:rounded-2xl" className="mt-1 font-semibold" />
+                <div className="mt-auto flex items-end justify-between gap-2 pt-3">
+                    <div className="min-w-0">
+                        <PriceTag price={product.price} compareAt={product.compare_at_price} from={product.price_from} />
+                        {product.is_digital ? (
+                            <span className="mt-1 flex items-center gap-1 text-[11px] font-medium text-stone-500">
+                                <Download size={12} className="shrink-0" /> Instant download
+                            </span>
+                        ) : (
+                            note && <AvailabilityLabel value={product.is_digital ? 'digital' : product.availability} label={note} className="mt-1" />
+                        )}
+                    </div>
+                    {quickAdd ? (
+                        <IconButton product={product} />
+                    ) : (
+                        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-stone-100 text-stone-700 transition-colors group-hover:bg-brand group-hover:text-on-brand" aria-hidden>
+                            <ArrowRight size={17} />
+                        </span>
+                    )}
+                </div>
+            </div>
+        </article>
+    );
+}
+
+const CARDS = { modern: ModernCard, classic: ClassicCard, boxed: BoxedCard, portrait: PortraitCard, soft: SoftCard, digital: DigitalCard };
 
 /**
  * Product card in the design chosen in Admin → Website Settings → Branding.
@@ -317,7 +371,8 @@ export default function ProductCard({ product, eager = false, variant, shape, co
     const c = corners || store?.card_corners;
     const frame = { 'data-card-shape': s && s !== 'auto' ? s : undefined, 'data-card-corners': c && c !== 'auto' ? c : undefined };
     const soldOut = product.availability === 'out_of_stock';
-    const note = !soldOut && product.availability !== 'in_stock' ? product.availability_label : null;
+    // Digital products: "Instant download" instead of a stock note.
+    const note = soldOut ? null : product.is_digital ? 'Instant download' : product.availability !== 'in_stock' ? product.availability_label : null;
     const canQuickAdd = quickAdd ?? (!!store?.shop_enabled && !!product.purchasable);
 
     return <Card product={product} eager={eager} quickAdd={canQuickAdd} soldOut={soldOut} note={note} preview={preview} frame={frame} />;

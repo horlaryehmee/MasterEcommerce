@@ -49,6 +49,12 @@ class Product extends Model
     /** Availabilities that can be added to the cart (others are enquiry-only). */
     public const PURCHASABLE = ['in_stock', 'limited', 'pre_order'];
 
+    /** Physical products are shipped; digital ones are downloaded once paid. */
+    public const TYPES = [
+        'physical' => 'Physical',
+        'digital' => 'Digital',
+    ];
+
     public const SORTS = [
         'latest' => 'Latest',
         'oldest' => 'Oldest',
@@ -62,6 +68,9 @@ class Product extends Model
         'category_id',
         'name',
         'slug',
+        'type',
+        'download_limit',
+        'download_expiry_days',
         'short_description',
         'description',
         'price',
@@ -89,6 +98,8 @@ class Product extends Model
             'is_featured' => 'boolean',
             'is_new_arrival' => 'boolean',
             'published_at' => 'datetime',
+            'download_limit' => 'integer',
+            'download_expiry_days' => 'integer',
         ];
     }
 
@@ -143,6 +154,48 @@ class Product extends Model
         }
 
         return ['average' => round((float) $this->rating_avg, 1), 'count' => (int) $this->reviews_count];
+    }
+
+    /** Files and links buyers receive (digital products). */
+    public function files(): HasMany
+    {
+        return $this->hasMany(ProductFile::class)->orderBy('sort_order')->orderBy('id');
+    }
+
+    public function isDigital(): bool
+    {
+        return $this->type === 'digital';
+    }
+
+    /** Keep the "PDF, EPUB" summary that cards show in step with the files. */
+    public function syncDigitalFormats(): void
+    {
+        $formats = $this->isDigital()
+            ? $this->files()->get()->map->format()->unique()->take(4)->implode(', ')
+            : '';
+        $this->forceFill(['digital_formats' => $formats !== '' ? mb_substr($formats, 0, 120) : null])->save();
+    }
+
+    /** ["PDF", "EPUB"] */
+    public function formatList(): array
+    {
+        return $this->isDigital() && $this->digital_formats ? array_map('trim', explode(',', $this->digital_formats)) : [];
+    }
+
+    /** "Download up to 5 times within 30 days of purchase", or null when unlimited. */
+    public function downloadTerms(): ?string
+    {
+        $limit = $this->download_limit;
+        $days = $this->download_expiry_days;
+        $times = fn (int $n) => $n === 1 ? 'once' : "up to {$n} times";
+        $period = fn (int $n) => $n === 1 ? '1 day' : "{$n} days";
+
+        return match (true) {
+            $limit && $days => 'Download '.$times($limit).' within '.$period($days).' of purchase',
+            (bool) $limit => 'Download '.$times($limit),
+            (bool) $days => 'Download links work for '.$period($days).' after purchase',
+            default => null,
+        };
     }
 
     public function variants(): HasMany
@@ -278,12 +331,15 @@ class Product extends Model
             'name' => $this->name,
             'slug' => $this->slug,
             'url' => $this->url(),
-            'price' => Money::format($this->price),
+            // Free downloads (lead magnets) say so instead of "₦0".
+            'price' => $this->isDigital() && (float) $this->price === 0.0 && ! $this->hasPriceRange() ? 'Free' : Money::price($this->price),
             'price_from' => $this->hasPriceRange(),
-            'compare_at_price' => $this->hasDiscount() ? Money::format($this->compare_at_price) : null,
+            'compare_at_price' => $this->hasDiscount() ? Money::price($this->compare_at_price) : null,
             'discount_percent' => $this->discountPercent(),
             // Options must be chosen on the product page, so cards link there instead of adding to the cart.
             'has_variants' => (bool) $this->has_variants,
+            'is_digital' => $this->isDigital(),
+            'formats' => $this->formatList(),
             'is_featured' => $this->is_featured,
             'is_new_arrival' => $this->is_new_arrival,
             'availability' => $this->availability,
@@ -310,6 +366,9 @@ class Product extends Model
             ] : null,
             'is_published' => $this->isPublished(),
             'purchasable' => $this->isPurchasable(),
+            // Digital: what the buyer gets (names, formats and sizes; never where the files are).
+            'files' => $this->isDigital() && $this->relationLoaded('files') ? $this->files->map->toStorefront()->values()->all() : [],
+            'download_terms' => $this->isDigital() ? $this->downloadTerms() : null,
             ...$this->variantDetail(),
         ]);
     }

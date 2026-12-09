@@ -1,5 +1,5 @@
 import { Link, router } from '@inertiajs/react';
-import { AlertTriangle, Banknote, Check, CheckCircle2, Copy, CreditCard, Landmark, Loader2, Lock, MapPin, ShieldAlert, Truck, XCircle } from 'lucide-react';
+import { AlertTriangle, Banknote, Check, CheckCircle2, Copy, CreditCard, Download, ExternalLink, Landmark, Loader2, Lock, MapPin, ShieldAlert, Truck, XCircle } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { WhatsAppIcon } from '@/Components/Icons';
 import Img from '@/Components/Store/Img';
@@ -55,15 +55,19 @@ function BankDetails({ bank, total }) {
     );
 }
 
+/** Online gateways, by payment method. */
+const ONLINE = { paystack: 'Paystack', flutterwave: 'Flutterwave' };
+
 function PayOnline({ order, payUrl }) {
     const [busy, setBusy] = useState(false);
+    const gateway = ONLINE[order.payment_method];
     return (
         <div className="rounded-3xl border border-stone-200 p-5 sm:p-6">
             <h2 className="flex items-center gap-2 text-lg font-semibold text-stone-900">
                 <CreditCard size={20} /> Complete your payment
             </h2>
             <p className="mt-2 text-sm text-stone-600">
-                Pay <strong className="text-stone-900">{order.total}</strong> securely with card, bank transfer or USSD on Paystack. We confirm your order as soon as the payment is verified.
+                Pay <strong className="text-stone-900">{order.total}</strong> securely with card, bank transfer or USSD on {gateway}. We confirm your order as soon as the payment is verified.
             </p>
             {payUrl ? (
                 <button type="button" disabled={busy} onClick={() => router.post(payUrl, {}, { onStart: () => setBusy(true), onFinish: () => setBusy(false) })} className="btn-primary mt-4 h-13 w-full text-base disabled:opacity-60 sm:w-auto sm:px-8">
@@ -73,7 +77,7 @@ function PayOnline({ order, payUrl }) {
                 <p className="mt-4 text-sm text-stone-600">Online payment isn’t available right now. Please contact us to pay for this order.</p>
             )}
             <p className="mt-3 flex items-center gap-1.5 text-xs text-stone-500">
-                <Lock size={12} /> Your card details are entered on Paystack’s page and never reach this website.
+                <Lock size={12} /> Your card details are entered on {gateway}’s page and never reach this website.
             </p>
             <p className="mt-1 text-xs text-stone-500">Already sent a bank transfer? Please don’t pay again: we’ll confirm it automatically and email you.</p>
         </div>
@@ -82,7 +86,7 @@ function PayOnline({ order, payUrl }) {
 
 /** What the customer should do next, per payment method. */
 function NextStep({ order, whatsappUrl, bank, payUrl }) {
-    if (order.payment_method === 'paystack') {
+    if (order.payment_method in ONLINE) {
         return <PayOnline order={order} payUrl={payUrl} />;
     }
 
@@ -145,7 +149,7 @@ function NextStep({ order, whatsappUrl, bank, payUrl }) {
 }
 
 /**
- * The top of the page for online (Paystack) orders: says plainly whether the
+ * The top of the page for online (Paystack, Flutterwave) orders: says plainly whether the
  * payment went through, so nobody thinks they've paid when they haven't.
  */
 function OnlinePaymentHero({ state, order, justPlaced, whatsappUrl }) {
@@ -363,7 +367,68 @@ function TransferThanks({ order }) {
     );
 }
 
-export default function OrderConfirmation({ order, whatsappUrl, bank, justPlaced, payUrl, paymentState, receipts = [], receiptUpload = null, transferStep = null, paymentReported = false, privateUrl = null }) {
+/**
+ * Digital products: the download links once the order is paid, or a note that
+ * they open as soon as the payment is confirmed.
+ */
+function Downloads({ order, downloads }) {
+    if (!order.has_digital || order.status === 'cancelled') return null;
+
+    if (!downloads.length) {
+        if (order.payment_status === 'paid') return null;
+        return (
+            <section className="flex items-start gap-3 rounded-3xl border border-dashed border-stone-300 p-5 sm:p-6">
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-stone-100 text-stone-500">
+                    <Lock size={18} />
+                </span>
+                <div>
+                    <h2 className="text-base font-semibold text-stone-900">Your downloads</h2>
+                    <p className="mt-1 text-sm text-stone-600">
+                        They open here as soon as your payment is confirmed{order.customer_email ? `, and we’ll email the links to ${order.customer_email}` : ''}.
+                    </p>
+                </div>
+            </section>
+        );
+    }
+
+    return (
+        <section id="downloads" className="scroll-mt-28 overflow-hidden rounded-3xl border border-stone-200">
+            <div className="flex items-center gap-3 border-b border-stone-100 bg-surface/60 px-5 py-4 sm:px-6">
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-brand text-on-brand">
+                    <Download size={19} />
+                </span>
+                <div className="min-w-0">
+                    <h2 className="text-lg font-semibold text-stone-900">Your downloads</h2>
+                    <p className="text-xs text-stone-500">Personal to this order. Bookmark this page to download again later.</p>
+                </div>
+            </div>
+            <ul className="divide-y divide-stone-100">
+                {downloads.map((d) => (
+                    <li key={d.id} className="flex flex-wrap items-center gap-3 px-5 py-4 sm:flex-nowrap sm:px-6">
+                        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-stone-100 font-mono text-[10px] font-bold text-stone-600">
+                            {d.is_link ? <ExternalLink size={17} /> : (d.format || 'FILE').slice(0, 4)}
+                        </span>
+                        <span className="min-w-0 flex-1">
+                            <span className="block text-sm font-semibold text-stone-900">{d.name}</span>
+                            <span className="block text-xs text-stone-500">
+                                {[d.product !== d.name && d.product, d.size, d.remaining != null && `${d.remaining} ${d.remaining === 1 ? 'download' : 'downloads'} left`, d.expires && `until ${d.expires}`].filter(Boolean).join(' · ')}
+                            </span>
+                            {d.problem && <span className="mt-1 block text-xs font-medium text-amber-700">{d.problem}</span>}
+                        </span>
+                        {d.available && (
+                            <a href={d.url} {...(d.is_link ? { target: '_blank', rel: 'noopener noreferrer' } : {})} className="btn-primary h-11 w-full px-5 text-sm sm:w-auto">
+                                {d.is_link ? <ExternalLink size={16} /> : <Download size={16} />}
+                                {d.is_link ? 'Open' : 'Download'}
+                            </a>
+                        )}
+                    </li>
+                ))}
+            </ul>
+        </section>
+    );
+}
+
+export default function OrderConfirmation({ order, whatsappUrl, bank, justPlaced, payUrl, paymentState, receipts = [], receiptUpload = null, transferStep = null, paymentReported = false, privateUrl = null, downloads = [] }) {
     if (transferStep && bank) {
         return <BankTransferStep order={order} bank={bank} reportUrl={transferStep} receipts={receipts} receiptUpload={receiptUpload} whatsappUrl={whatsappUrl} privateUrl={privateUrl} />;
     }
@@ -399,7 +464,7 @@ export default function OrderConfirmation({ order, whatsappUrl, bank, justPlaced
                 <div className="mt-8 space-y-6">
                     {/* Online orders: the pay button only while it's safe to pay (not while confirming or under review). */}
                     {order.status !== 'cancelled' && order.payment_status !== 'paid' && !paymentReported && (!paymentState || paymentState === 'not_paid') && <NextStep order={order} whatsappUrl={whatsappUrl} bank={bank} payUrl={payUrl} />}
-                    {order.payment_status === 'paid' && (
+                    {order.payment_status === 'paid' && order.payment_method !== 'free' && (
                         <div className="flex items-center gap-3 rounded-3xl bg-emerald-50 p-5 text-emerald-950 sm:p-6">
                             <CheckCircle2 size={22} className="shrink-0 text-emerald-700" />
                             <p className="text-sm">
@@ -407,6 +472,8 @@ export default function OrderConfirmation({ order, whatsappUrl, bank, justPlaced
                             </p>
                         </div>
                     )}
+
+                    <Downloads order={order} downloads={downloads} />
 
                     <section className="rounded-3xl border border-stone-200 p-5 sm:p-6">
                         <h2 className="text-lg font-semibold text-stone-900">Order details</h2>
@@ -442,10 +509,12 @@ export default function OrderConfirmation({ order, whatsappUrl, bank, justPlaced
                                     <dd className="shrink-0 font-medium text-emerald-700">{order.discount ? `−${order.discount}` : 'Applied'}</dd>
                                 </div>
                             )}
-                            <div className="flex justify-between">
-                                <dt className="text-stone-600">{order.shipping_method || 'Delivery'}</dt>
-                                <dd className="text-stone-900">{order.shipping_cost}</dd>
-                            </div>
+                            {order.fulfilment !== 'digital' && (
+                                <div className="flex justify-between">
+                                    <dt className="text-stone-600">{order.shipping_method || 'Delivery'}</dt>
+                                    <dd className="text-stone-900">{order.shipping_cost}</dd>
+                                </div>
+                            )}
                             <div className="flex items-baseline justify-between border-t border-stone-100 pt-3">
                                 <dt className="text-base font-semibold text-stone-900">Total</dt>
                                 <dd className="text-xl font-bold text-stone-950">{order.total}</dd>
@@ -455,11 +524,22 @@ export default function OrderConfirmation({ order, whatsappUrl, bank, justPlaced
 
                     <section className="grid gap-4 sm:grid-cols-2">
                         <div className="rounded-3xl border border-stone-200 p-5">
-                            <h3 className="flex items-center gap-2 text-sm font-semibold text-stone-900">
-                                {order.fulfilment === 'pickup' ? <MapPin size={16} /> : <Truck size={16} />}
-                                {order.fulfilment === 'pickup' ? 'Pickup from' : 'Delivering to'}
-                            </h3>
-                            <p className="mt-2 text-sm whitespace-pre-line text-stone-600">{order.address_line || 'We will send you the pickup details.'}</p>
+                            {order.fulfilment === 'digital' ? (
+                                <>
+                                    <h3 className="flex items-center gap-2 text-sm font-semibold text-stone-900">
+                                        <Download size={16} /> Delivery
+                                    </h3>
+                                    <p className="mt-2 text-sm text-stone-600">Digital download: nothing to ship. {order.customer_email && `Links are also sent to ${order.customer_email}.`}</p>
+                                </>
+                            ) : (
+                                <>
+                                    <h3 className="flex items-center gap-2 text-sm font-semibold text-stone-900">
+                                        {order.fulfilment === 'pickup' ? <MapPin size={16} /> : <Truck size={16} />}
+                                        {order.fulfilment === 'pickup' ? 'Pickup from' : 'Delivering to'}
+                                    </h3>
+                                    <p className="mt-2 text-sm whitespace-pre-line text-stone-600">{order.address_line || 'We will send you the pickup details.'}</p>
+                                </>
+                            )}
                         </div>
                         <div className="rounded-3xl border border-stone-200 p-5">
                             <h3 className="text-sm font-semibold text-stone-900">Contact & payment</h3>

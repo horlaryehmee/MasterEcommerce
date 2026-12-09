@@ -20,7 +20,7 @@ class LaunchPage
 
     /** Always reachable: the admin, setup, existing customers' orders and payments, and background files. */
     public const ALWAYS_OPEN = [
-        'admin', 'admin/*', 'install', 'install/*', 'order/*', 'payments/*', 'hello', 'up',
+        'admin', 'admin/*', 'install', 'install/*', 'order/*', 'payments/*', 'download/*', 'hello', 'up',
         'build/*', 'storage/*', 'sw.js', 'manifest.webmanifest', 'offline', 'pwa/*', 'robots.txt', 'sitemap.xml',
     ];
 

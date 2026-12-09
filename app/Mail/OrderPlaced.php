@@ -48,6 +48,8 @@ class OrderPlaced extends Mailable
             'brand' => $this->brand(),
             'settings' => $settings,
             'orderUrl' => $this->forOwner ? route('admin.orders.show', $this->order) : $this->order->url(),
+            // The customer's download links (digital products, once paid).
+            'downloads' => $this->forOwner ? [] : $this->order->downloadLinks(),
         ]);
     }
 }

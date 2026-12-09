@@ -40,6 +40,19 @@ return [
         'base_url' => 'https://api.paystack.co',
     ],
 
+    // Same idea for Flutterwave (Admin → Settings → Shop, or here).
+    'flutterwave' => [
+        'test_secret_key' => env('FLUTTERWAVE_TEST_SECRET_KEY'),
+        'test_public_key' => env('FLUTTERWAVE_TEST_PUBLIC_KEY'),
+        'live_secret_key' => env('FLUTTERWAVE_LIVE_SECRET_KEY'),
+        'live_public_key' => env('FLUTTERWAVE_LIVE_PUBLIC_KEY'),
+        // The "Secret hash" you set in Flutterwave's webhook settings (sent back in the verif-hash header).
+        'webhook_hash' => env('FLUTTERWAVE_WEBHOOK_HASH'),
+        // "test" or "live". When set here, the mode switch in the dashboard is locked.
+        'mode' => env('FLUTTERWAVE_MODE'),
+        'base_url' => 'https://api.flutterwave.com/v3',
+    ],
+
     'slack' => [
         'notifications' => [
             'bot_user_oauth_token' => env('SLACK_BOT_USER_OAUTH_TOKEN'),

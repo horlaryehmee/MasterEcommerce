@@ -45,7 +45,9 @@ class CouponController extends Controller
             ->when($f['type'] === 'free_shipping', fn ($q) => $q->where('free_shipping', true))
             ->when($f['type'] && $f['type'] !== 'free_shipping', fn ($q) => $q->where('discount_type', $f['type']))
             ->withCount(['orders as used' => fn ($q) => $q->where('status', '!=', 'cancelled')])
-            ->withSum(['orders as discount_given' => fn ($q) => $q->where('status', '!=', 'cancelled')], 'discount_total');
+            // In the store currency (discounts on USD orders count at their order's rate).
+            ->addSelect(['discount_given' => Order::query()->selectRaw('SUM(discount_total * exchange_rate)')
+                ->whereColumn('orders.coupon_id', 'coupons.id')->where('status', '!=', 'cancelled')]);
 
         match ($f['sort']) {
             'most_used' => $q->orderByDesc('used')->latest('id'),
@@ -143,13 +145,13 @@ class CouponController extends Controller
                 'status' => $coupon->status($used),
                 'status_label' => Coupon::STATUSES[$coupon->status($used)],
                 'used' => $used,
-                'discount_given' => Money::format($coupon->countedOrders()->sum('discount_total')),
+                'discount_given' => Money::format($coupon->countedOrders()->sum(\DB::raw('discount_total * exchange_rate'))),
                 'orders' => $coupon->orders()->latest()->latest('id')->limit(10)->get()->map(fn (Order $o) => [
                     'id' => $o->id,
                     'number' => $o->number,
                     'customer_name' => $o->customer_name,
-                    'discount' => Money::format($o->discount_total),
-                    'total' => Money::format($o->total),
+                    'discount' => $o->money($o->discount_total),
+                    'total' => $o->money($o->total),
                     'status' => $o->status,
                     'status_label' => Order::STATUSES[$o->status] ?? $o->status,
                     'created_at' => $o->created_at?->format('j M Y'),

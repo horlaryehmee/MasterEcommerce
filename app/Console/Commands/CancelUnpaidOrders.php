@@ -3,13 +3,13 @@
 namespace App\Console\Commands;
 
 use App\Models\Order;
-use App\Services\Paystack;
+use App\Services\Payments;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
 
 /**
  * Cancels online-payment orders that were never paid, after
- * Order::UNPAID_CANCEL_HOURS. Each one is checked with Paystack first, so a
+ * Order::UNPAID_CANCEL_HOURS. Each one is checked with its gateway first, so a
  * payment that did go through (e.g. a slow bank transfer) is recorded instead.
  * Runs hourly from the scheduler.
  */
@@ -19,7 +19,7 @@ class CancelUnpaidOrders extends Command
 
     protected $description = 'Cancel online-payment orders left unpaid for more than '.Order::UNPAID_CANCEL_HOURS.' hours';
 
-    public function handle(Paystack $paystack): int
+    public function handle(): int
     {
         $cancelled = 0;
 
@@ -29,11 +29,11 @@ class CancelUnpaidOrders extends Command
             ->where('created_at', '<', now()->subHours(Order::UNPAID_CANCEL_HOURS))
             ->with('payments')
             ->lazyById(100)
-            ->each(function (Order $order) use ($paystack, &$cancelled) {
+            ->each(function (Order $order) use (&$cancelled) {
                 // Last check: a payment may have succeeded without us hearing (no webhook).
                 $defer = $order->payments->contains('status', 'flagged');
                 foreach ($order->payments->whereIn('status', ['pending', 'abandoned']) as $payment) {
-                    if (! in_array($paystack->verify($payment)?->status, ['abandoned', 'failed'], true)) {
+                    if (! in_array(Payments::gateway($payment->provider)?->verify($payment)?->status, ['abandoned', 'failed'], true)) {
                         $defer = true;
                     }
                 }

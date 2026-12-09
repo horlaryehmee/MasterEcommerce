@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Exceptions\CouponException;
 use App\Models\Coupon;
 use App\Models\Order;
+use App\Support\Currency;
 use App\Support\Money;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
@@ -69,11 +70,12 @@ class Coupons
         if ($coupon->usage_limit !== null && $coupon->usageCount() >= $coupon->usage_limit) {
             throw new CouponException('This coupon has reached its usage limit.');
         }
-        if ($coupon->minimum_spend !== null && $subtotal < (float) $coupon->minimum_spend) {
-            throw new CouponException('The minimum spend for this coupon is '.Money::format($coupon->minimum_spend).'.');
+        // Spends and fixed amounts are set in the store currency; the cart is in the shopper's.
+        if ($coupon->minimum_spend !== null && $subtotal < Currency::amount($coupon->minimum_spend)) {
+            throw new CouponException('The minimum spend for this coupon is '.Money::amount($coupon->minimum_spend).'.');
         }
-        if ($coupon->maximum_spend !== null && (float) $coupon->maximum_spend > 0 && $subtotal > (float) $coupon->maximum_spend) {
-            throw new CouponException('The maximum spend for this coupon is '.Money::format($coupon->maximum_spend).'.');
+        if ($coupon->maximum_spend !== null && (float) $coupon->maximum_spend > 0 && $subtotal > Currency::amount($coupon->maximum_spend)) {
+            throw new CouponException('The maximum spend for this coupon is '.Money::amount($coupon->maximum_spend).'.');
         }
     }
 
@@ -128,7 +130,8 @@ class Coupons
      */
     protected function discounts(Coupon $coupon, Collection $eligible): array
     {
-        $amount = (float) $coupon->amount;
+        // A percentage stays a percentage; a fixed amount is set in the store currency.
+        $amount = $coupon->discount_type === 'percent' ? (float) $coupon->amount : Currency::amount($coupon->amount);
         if ($amount <= 0 || $eligible->isEmpty()) {
             return [];
         }

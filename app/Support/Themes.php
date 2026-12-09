@@ -56,10 +56,12 @@ class Themes
                 'header' => 'centered',
                 'footer' => 'light',
                 'categories' => 'editorial',
+                // Category page header: a big serif title beside tall photos (others: the simple band).
+                'category_header' => 'editorial',
                 'headings' => 'center',
                 'why' => 'strip',
                 // Homepage product sections on phones: a 2-column grid, or a swipeable row.
-                'products' => 'rail',
+                'products' => 'grid',
                 'home' => ['hero', 'marquee', 'categories', 'new_arrivals', 'promo', 'featured', 'reviews', 'about', 'why'],
             ],
             'style' => [
@@ -126,6 +128,28 @@ class Themes
                 'primary_color' => '#D6338A', 'secondary_color' => '#FFF4F8', 'accent_color' => '#D6338A',
                 'heading_font' => 'Cormorant Garamond', 'body_font' => 'Poppins', 'heading_weight' => 600,
                 'button_shape' => 'rounded', 'product_card_style' => 'classic',
+            ],
+        ],
+        'pixel' => [
+            'name' => 'Pixel',
+            'tagline' => 'Bold and modern, made for digital downloads: cover-style cards, file formats and a “how it works” strip.',
+            'best_for' => ['E-books & guides', 'Courses & templates', 'Presets, fonts & software'],
+            'layout' => [
+                // A floating, rounded header bar with search always in reach.
+                'header' => 'studio',
+                'footer' => 'dark',
+                // Categories as compact topic tiles with product counts.
+                'categories' => 'topics',
+                'headings' => 'left',
+                'why' => 'cards',
+                'products' => 'grid',
+                // "steps": Choose → Pay securely → Download instantly (shown while the shop is on).
+                'home' => ['hero', 'marquee', 'categories', 'featured', 'steps', 'new_arrivals', 'promo', 'reviews', 'why', 'about'],
+            ],
+            'style' => [
+                'primary_color' => '#1E1B4B', 'secondary_color' => '#EEF0FF', 'accent_color' => '#7C3AED',
+                'heading_font' => 'Space Grotesk', 'body_font' => 'Inter', 'heading_weight' => 700,
+                'button_shape' => 'rounded', 'product_card_style' => 'digital',
             ],
         ],
     ];

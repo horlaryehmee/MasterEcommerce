@@ -1,5 +1,5 @@
 import { Link, usePage } from '@inertiajs/react';
-import { Eye, Loader2, Phone, ShieldCheck, ShoppingCart, Tag } from 'lucide-react';
+import { Download, Eye, FileText, Link2, Loader2, Phone, ShieldCheck, ShoppingCart, Tag, Zap } from 'lucide-react';
 import { useState } from 'react';
 import { WhatsAppIcon } from '@/Components/Icons';
 import Breadcrumbs from '@/Components/Store/Breadcrumbs';
@@ -15,6 +15,36 @@ import StoreLayout from '@/Layouts/StoreLayout';
 import { useAddToCart } from '@/lib/cart';
 
 const PICKER_ID = 'product-options';
+
+/** Digital products: what the buyer receives, and the download terms. */
+function DigitalContents({ product, shopOn }) {
+    const files = product.files || [];
+    return (
+        <div className="mt-7 overflow-hidden rounded-2xl border border-stone-200">
+            <div className="flex items-center gap-3 bg-surface/70 px-4 py-3">
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-brand text-on-brand">
+                    <Zap size={17} />
+                </span>
+                <p className="text-sm leading-snug text-stone-700">
+                    <strong className="block text-stone-900">Instant digital download</strong>
+                    {shopOn ? 'Get your files on your order page and by email as soon as your payment is confirmed.' : 'Delivered digitally: no shipping, nothing to wait for.'}
+                </p>
+            </div>
+            {files.length > 0 && (
+                <ul className="divide-y divide-stone-100 px-4">
+                    {files.map((f, i) => (
+                        <li key={i} className="flex items-center gap-3 py-3 text-sm">
+                            {f.is_link ? <Link2 size={17} className="shrink-0 text-stone-400" /> : <FileText size={17} className="shrink-0 text-stone-400" />}
+                            <span className="min-w-0 flex-1 truncate text-stone-800">{f.name}</span>
+                            <span className="shrink-0 text-xs text-stone-500">{[f.is_link ? 'Online access' : f.format, f.size].filter(Boolean).join(' · ')}</span>
+                        </li>
+                    ))}
+                </ul>
+            )}
+            {product.download_terms && <p className="border-t border-stone-100 px-4 py-2.5 text-xs text-stone-500">{product.download_terms}.</p>}
+        </div>
+    );
+}
 
 function paymentNote(methods) {
     if (!methods?.length) return '';
@@ -141,15 +171,25 @@ export default function ProductShow({ product, whatsappUrl, related, isPreview, 
                         </div>
 
                         <div className="mt-4 flex flex-wrap items-center gap-2">
-                            <AvailabilityLabel
-                                value={variant && !variant.purchasable && variant.availability !== 'on_request' ? 'out_of_stock' : shown.availability}
-                                label={shown.label}
-                                className="rounded-full bg-stone-100 px-3 py-1.5 text-sm"
-                            />
+                            {/* A download is never "in stock" or not: only unusual states are worth a pill. */}
+                            {!(product.is_digital && shown.availability === 'in_stock') && (
+                                <AvailabilityLabel
+                                    value={variant && !variant.purchasable && variant.availability !== 'on_request' ? 'out_of_stock' : shown.availability}
+                                    label={shown.label}
+                                    className="rounded-full bg-stone-100 px-3 py-1.5 text-sm"
+                                />
+                            )}
                             {variant?.sku && <span className="text-xs text-stone-400">SKU {variant.sku}</span>}
+                            {product.is_digital && (
+                                <span className="inline-flex items-center gap-1.5 rounded-full bg-brand/10 px-3 py-1.5 text-sm font-medium text-brand">
+                                    <Download size={14} /> Digital download{product.formats?.length > 0 && ` · ${product.formats.join(', ')}`}
+                                </span>
+                            )}
                         </div>
 
                         {product.short_description && <p className="mt-6 text-base leading-relaxed text-stone-600">{product.short_description}</p>}
+
+                        {product.is_digital && <DigitalContents product={product} shopOn={shopOn} />}
 
                         {hasVariants && (
                             <div className="mt-7">
@@ -160,7 +200,8 @@ export default function ProductShow({ product, whatsappUrl, related, isPreview, 
                         {canBuy ? (
                             <div className="mt-8 space-y-3">
                                 <div className="flex gap-3">
-                                    <QuantityStepper value={quantity} onChange={setQuantity} />
+                                    {/* One copy of a download is all anyone needs. */}
+                                    {!product.is_digital && <QuantityStepper value={quantity} onChange={setQuantity} />}
                                     <button type="button" onClick={() => addToCart(false)} disabled={!!busy} className="btn-primary h-12 flex-1 text-base">
                                         {busy === 'cart' ? <Loader2 size={18} className="animate-spin" /> : <ShoppingCart size={18} />}
                                         {chooseLabel || 'Add to cart'}
@@ -201,7 +242,9 @@ export default function ProductShow({ product, whatsappUrl, related, isPreview, 
 
                         <p className="mt-4 flex items-start gap-2 text-sm text-stone-500">
                             <ShieldCheck size={17} className="mt-0.5 shrink-0" />
-                            {canBuy
+                            {canBuy && product.is_digital
+                                ? 'Secure checkout. Your download is ready the moment your payment is confirmed.'
+                                : canBuy
                                 ? paymentNote(store.payment_methods)
                                 : store?.shop_enabled
                                   ? 'This item is not available to order online right now. Send us a message and we will help.'

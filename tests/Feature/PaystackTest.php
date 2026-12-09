@@ -286,7 +286,7 @@ class PaystackTest extends TestCase
     public function test_switching_to_live_mode_with_a_valid_key(): void
     {
         $this->actingAsAdmin();
-        $this->get('/admin')->assertInertia(fn (Assert $p) => $p->where('admin.paystack_test_mode', true));
+        $this->get('/admin')->assertInertia(fn (Assert $p) => $p->where('admin.payments_test_mode', ['Paystack']));
 
         // Live mode needs the live public key too.
         $this->saveShop(['paystack_mode' => 'live', 'paystack_live_secret_key' => self::LIVE])->assertSessionHasErrors('paystack_live_public_key');
@@ -299,7 +299,7 @@ class PaystackTest extends TestCase
         $this->assertSame(self::SECRET, $s->paystack_test_secret_key);
         $this->assertSame(self::LIVE, app(Paystack::class)->secretKey($s));
 
-        $this->get('/admin')->assertInertia(fn (Assert $p) => $p->where('admin.paystack_test_mode', false));
+        $this->get('/admin')->assertInertia(fn (Assert $p) => $p->where('admin.payments_test_mode', []));
     }
 
     public function test_a_test_key_saved_in_the_live_slot_is_never_used(): void

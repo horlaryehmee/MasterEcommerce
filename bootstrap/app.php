@@ -45,6 +45,8 @@ return Application::configure(basePath: dirname(__DIR__))
             // Coming soon / maintenance page for visitors (Website Settings → Coming soon & maintenance).
             \App\Http\Middleware\ShowLaunchPage::class,
             \App\Http\Middleware\TemplatePreview::class,
+            // The shopper's currency (NGN / USD) for storefront pages; the store currency elsewhere.
+            \App\Http\Middleware\SetCurrency::class,
             HandleInertiaRequests::class,
             AddLinkHeadersForPreloadedAssets::class,
         ]);
@@ -56,8 +58,9 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->alias(['shop' =>\App\Http\Middleware\EnsureShopEnabled::class]);
 
         // The CSRF-protected stats beacon uses a JavaScript-readable visitor cookie.
-        // Paystack's webhook is authenticated by its HMAC signature (PaystackController::webhook).
-        $middleware->validateCsrfTokens(except: ['payments/paystack/webhook']);
+        // Paystack's webhook is authenticated by its HMAC signature (PaystackController::webhook),
+        // Flutterwave's by its secret hash (FlutterwaveController::webhook).
+        $middleware->validateCsrfTokens(except: ['payments/paystack/webhook', 'payments/flutterwave/webhook']);
         $middleware->encryptCookies(except: ['nx_vid']);
 
         // A space is a valid thousands separator, so don't trim these fields.
@@ -68,7 +71,7 @@ return Application::configure(basePath: dirname(__DIR__))
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         // Never put secrets back into the session when a form has errors.
-        $exceptions->dontFlash(['current_password', 'password', 'password_confirmation', 'mail_password', 'paystack_secret_key', 'paystack_test_secret_key', 'paystack_live_secret_key', 'token', 'setup_token', 'code']);
+        $exceptions->dontFlash(['current_password', 'password', 'password_confirmation', 'mail_password', 'paystack_secret_key', 'paystack_test_secret_key', 'paystack_live_secret_key', 'flutterwave_test_secret_key', 'flutterwave_live_secret_key', 'flutterwave_webhook_hash', 'token', 'setup_token', 'code']);
 
         // Friendly, branded error pages (the debug page is still shown locally for 500s).
         $exceptions->respond(function (Response $response, Throwable $e, Request $request) {

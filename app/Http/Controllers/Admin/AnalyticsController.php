@@ -110,7 +110,7 @@ class AnalyticsController extends Controller
     protected function visitorsQuery($r, array $filters)
     {
         $orders = DB::table('orders')->whereNotIn('status', \App\Models\Order::NOT_SALES)->whereNotNull('stats_visitor_id')
-            ->selectRaw('stats_visitor_id, COUNT(*) as orders_count, SUM(total) as revenue')->groupBy('stats_visitor_id');
+            ->selectRaw('stats_visitor_id, COUNT(*) as orders_count, SUM(total * exchange_rate) as revenue')->groupBy('stats_visitor_id');
 
         $query = DB::table('stats_visitors as v')
             ->leftJoinSub($orders, 'o', 'o.stats_visitor_id', '=', 'v.id')
@@ -159,12 +159,12 @@ class AnalyticsController extends Controller
         $views = DB::table('stats_pageviews')->whereIn('session_id', $ids)->orderBy('created_at')->get(['session_id', 'path', 'title', 'created_at', 'engaged_seconds'])->groupBy('session_id');
         $events = DB::table('stats_events')->whereIn('session_id', $ids)->orderBy('created_at')->get(['session_id', 'name', 'label', 'value', 'created_at'])->groupBy('session_id');
 
-        $orders = DB::table('orders')->where('stats_visitor_id', $id)->orderByDesc('created_at')->get(['id', 'number', 'total', 'status', 'created_at']);
+        $orders = DB::table('orders')->where('stats_visitor_id', $id)->orderByDesc('created_at')->get(['id', 'number', 'total', 'currency_code', 'exchange_rate', 'status', 'created_at']);
 
         return Inertia::render('Admin/Analytics/Visitor', [
             ...$this->shared(),
-            'visitor' => $this->visitorRow((object) [...(array) $v, 'orders_count' => $orders->count(), 'revenue' => $orders->sum('total')]),
-            'orders' => $orders->map(fn ($o) => ['id' => $o->id, 'number' => $o->number, 'total' => Money::format($o->total), 'status' => $o->status, 'date' => $at($o->created_at)->format('j M Y, g:i a')]),
+            'visitor' => $this->visitorRow((object) [...(array) $v, 'orders_count' => $orders->count(), 'revenue' => $orders->whereNotIn('status', \App\Models\Order::NOT_SALES)->sum(fn ($o) => (float) $o->total * (float) $o->exchange_rate)]),
+            'orders' => $orders->map(fn ($o) => ['id' => $o->id, 'number' => $o->number, 'total' => Money::format($o->total, null, $o->currency_code), 'status' => $o->status, 'date' => $at($o->created_at)->format('j M Y, g:i a')]),
             'sessions' => $sessions->map(fn ($s) => [
                 'id' => $s->id,
                 'started' => $at($s->started_at)->format('D j M Y, g:i a'),

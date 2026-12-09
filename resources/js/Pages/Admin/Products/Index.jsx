@@ -161,6 +161,7 @@ export default function ProductsIndex({ products, filters, categories, statuses,
                                                     <span className="mt-0.5 flex items-center gap-1.5 text-xs text-zinc-500">
                                                         {p.category || 'Uncategorised'}
                                                         {p.is_new_arrival && <Badge color="blue">New</Badge>}
+                                                        {p.is_digital && <Badge color="amber">Digital</Badge>}
                                                     </span>
                                                 </span>
                                             </Link>
@@ -206,6 +207,7 @@ export default function ProductsIndex({ products, filters, categories, statuses,
                                                     </span>
                                                 )}
                                                 {p.is_new_arrival && <Badge color="blue">New</Badge>}
+                                                        {p.is_digital && <Badge color="amber">Digital</Badge>}
                                             </span>
                                         </span>
                                     </Link>

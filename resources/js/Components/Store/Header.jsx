@@ -5,6 +5,7 @@ import { WhatsAppIcon } from '@/Components/Icons';
 import useHideOnScroll from '@/hooks/useHideOnScroll';
 import useTheme from '@/hooks/useTheme';
 import { openCart } from '@/lib/cart';
+import CurrencySwitcher, { CurrencyToggle } from './CurrencySwitcher';
 import SearchForm from './SearchForm';
 import SmartLink from './SmartLink';
 
@@ -210,6 +211,7 @@ function MobileMenu({ open, onClose, links }) {
                             </div>
                         </div>
                     )}
+                    <CurrencyToggle />
                 </div>
                 <div className="space-y-2 border-t border-stone-100 p-4">
                     {store?.whatsapp_url && (
@@ -287,6 +289,7 @@ export default function Header() {
                                     <WhatsAppIcon size={20} />
                                 </a>
                             )}
+                            <CurrencySwitcher />
                             <CartLink />
                         </div>
                     </div>
@@ -297,6 +300,56 @@ export default function Header() {
                         </div>
                     </nav>
                     {searchPanel}
+                </header>
+                <MobileMenu open={menuOpen} onClose={closeMenu} links={links} />
+            </>
+        );
+    }
+
+    // Pixel (digital products): a floating, rounded bar with a search pill and a "Browse" button.
+    if (theme.header === 'studio') {
+        return (
+            <>
+                <AnnouncementBar announcement={store?.announcement} />
+                <header
+                    className={`sticky top-0 z-40 bg-gradient-to-b from-white via-white/80 to-transparent px-3 pt-2.5 pb-1 transition-transform duration-300 ease-[cubic-bezier(.22,.61,.36,1)] sm:px-5 sm:pt-3 ${hidden ? 'max-lg:-translate-y-[calc(100%+0.75rem)]' : ''}`}
+                >
+                    <div
+                        className={`mx-auto max-w-7xl rounded-2xl border bg-white/85 backdrop-blur-xl backdrop-saturate-150 transition-[box-shadow,border-color] duration-300 ${
+                            scrolled ? 'border-stone-200/70 shadow-[0_12px_32px_-18px_rgba(30,27,75,0.35)]' : 'border-stone-200/80 shadow-[0_4px_18px_-14px_rgba(30,27,75,0.25)]'
+                        }`}
+                    >
+                        <div className="flex h-14 items-center gap-3 px-3 sm:h-16 sm:px-4 lg:gap-6">
+                            <Logo />
+                            <nav className="mx-auto hidden items-center gap-1 lg:flex" aria-label="Main">
+                                <NavLinks {...navProps} linkClass="rounded-xl px-3 py-2 text-sm font-medium hover:bg-stone-100" />
+                            </nav>
+                            <div className="ml-auto flex items-center gap-1 lg:ml-0">
+                                {/* Desktop: a search "field" that opens the search panel. */}
+                                <button
+                                    type="button"
+                                    onClick={() => setSearchOpen((o) => !o)}
+                                    className="hidden h-10 w-52 items-center gap-2 rounded-xl border border-stone-200 bg-stone-50 px-3 text-left text-sm text-stone-500 transition hover:border-stone-300 hover:bg-white xl:flex"
+                                    aria-label="Search products"
+                                    aria-expanded={searchOpen}
+                                >
+                                    <Search size={16} /> Search products…
+                                </button>
+                                <span className="xl:hidden">{searchToggle}</span>
+                                <CurrencySwitcher />
+                                <CartLink />
+                                <Link href="/products" prefetch="hover" className="btn-primary ml-1 hidden h-10 px-4 text-sm sm:inline-flex">
+                                    Browse all
+                                </Link>
+                                {menuButton}
+                            </div>
+                        </div>
+                        {searchOpen && (
+                            <div className="border-t border-stone-100 px-3 py-3 sm:px-4">
+                                <SearchForm initial={currentSearch} autoFocus onDone={() => setSearchOpen(false)} className="mx-auto max-w-2xl" />
+                            </div>
+                        )}
+                    </div>
                 </header>
                 <MobileMenu open={menuOpen} onClose={closeMenu} links={links} />
             </>
@@ -325,6 +378,7 @@ export default function Header() {
                                 </a>
                             )}
                             <span className="lg:hidden">{searchToggle}</span>
+                            <CurrencySwitcher />
                             <CartLink />
                             {menuButton}
                         </div>
@@ -383,6 +437,7 @@ export default function Header() {
                         >
                             {searchOpen ? <X size={20} /> : <Search size={20} />}
                         </button>
+                        <CurrencySwitcher />
                         <CartLink />
                         {store?.whatsapp_url && (
                             <a href={store.whatsapp_url} target="_blank" rel="noopener noreferrer" className="btn-whatsapp ml-1 hidden h-10 px-4 sm:inline-flex">

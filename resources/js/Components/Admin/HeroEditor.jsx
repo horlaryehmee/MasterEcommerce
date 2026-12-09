@@ -391,13 +391,18 @@ export default function HeroEditor({ home, slides, options }) {
                                         <p className="mt-1.5 text-xs text-zinc-500">Always centred left to right. Bottom keeps the top of your photo clear.</p>
                                     </div>
                                 )}
-                                <Select
-                                    className="sm:col-span-3"
-                                    label="Image shade"
-                                    help="Darkens (or, for dark text, lightens) the image behind the words so they stay readable. Choose None for photos with a plain area for the text."
-                                    options={Object.entries(options.shades).map(([value, label]) => ({ value, label }))}
-                                    {...text('hero_shade')}
-                                />
+                                {/* Stored as one value: strong / soft, or "none" when switched off. */}
+                                <div className="space-y-3 sm:col-span-3">
+                                    <Toggle
+                                        label="Shade behind text"
+                                        description="Darkens (or, for dark text, lightens) the image behind the words so they stay readable. Turn it off for photos that already have a plain area for the text."
+                                        checked={d.hero_shade !== 'none'}
+                                        onChange={(on) => form.setData('hero_shade', on ? 'strong' : 'none')}
+                                    />
+                                    {d.hero_shade !== 'none' && (
+                                        <Segmented label="Shade strength" value={d.hero_shade} options={{ strong: 'Strong', soft: 'Soft' }} onChange={(v) => form.setData('hero_shade', v)} />
+                                    )}
+                                </div>
                             </div>
                         )}
 

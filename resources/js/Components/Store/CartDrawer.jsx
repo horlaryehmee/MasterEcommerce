@@ -1,5 +1,5 @@
 import { Link, usePage } from '@inertiajs/react';
-import { ArrowRight, CheckCircle2, ShoppingCart, Trash2, Truck, X } from 'lucide-react';
+import { ArrowRight, CheckCircle2, Download, ShoppingCart, Trash2, Truck, X } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { announceCartState, onOpenCart, updateCartItem } from '@/lib/cart';
 import CouponBox from './CouponBox';
@@ -27,7 +27,13 @@ function Line({ item, highlight }) {
                 {item.variant && <p className="mt-0.5 text-xs font-medium text-stone-700">{item.variant}</p>}
                 <p className="mt-0.5 text-xs text-stone-500">{item.unit_price}</p>
                 <div className="mt-auto flex items-center justify-between pt-2">
-                    <QuantityStepper value={item.quantity} onChange={(q) => updateCartItem(item.key, q, opts)} size="sm" disabled={busy} label={`Quantity of ${item.name}`} />
+                    {item.is_digital ? (
+                        <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-stone-600">
+                            <Download size={14} /> Digital download
+                        </span>
+                    ) : (
+                        <QuantityStepper value={item.quantity} onChange={(q) => updateCartItem(item.key, q, opts)} size="sm" disabled={busy} label={`Quantity of ${item.name}`} />
+                    )}
                     <span className="text-sm font-semibold text-stone-900">{item.line_total}</span>
                 </div>
             </div>

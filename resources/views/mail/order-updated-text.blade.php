@@ -12,6 +12,7 @@ Payment: {{ $detail['payment_status_label'] }}
 - {{ $item['quantity'] }} x {{ $item['name'] }}{{ $item['variant'] ? ' ('.$item['variant'].')' : '' }}: {{ $item['line_total'] }}
 @endforeach
 Total: {{ $detail['total'] }}
+@include('mail.partials.downloads-text')
 
 View your order: {{ $orderUrl }}
 

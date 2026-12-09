@@ -116,7 +116,8 @@ class Tracking
     {
         $items = collect($lines)->map(fn ($l) => self::productItem($l['product'], $l['quantity'], $l['variant'] ?? null))->values()->all();
 
-        return self::event('begin_checkout', $subtotal, $items, $coupon ? ['coupon' => $coupon] : []);
+        // Ad platforms get store-currency values (the cart may be in the shopper's currency).
+        return self::event('begin_checkout', round($subtotal * Currency::rate(), 2), $items, $coupon ? ['coupon' => $coupon] : []);
     }
 
     public static function purchase(Order $order): array
@@ -125,14 +126,15 @@ class Tracking
             'item_id' => (string) ($i->product_id ?? $i->id),
             'item_name' => $i->product_name,
             ...($i->variant_label ? ['item_variant' => $i->variant_label] : []),
-            'price' => (float) $i->unit_price,
+            'price' => $order->toBase($i->unit_price),
             'quantity' => $i->quantity,
-            ...((float) $i->discount > 0 ? ['discount' => round((float) $i->discount / max(1, $i->quantity), 2)] : []),
+            ...((float) $i->discount > 0 ? ['discount' => round($order->toBase($i->discount) / max(1, $i->quantity), 2)] : []),
         ])->values()->all();
 
-        return self::event('purchase', (float) $order->total, $items, [
+        // In the store currency, whatever the customer paid in (USD orders at their own rate).
+        return self::event('purchase', $order->toBase($order->total), $items, [
             'transaction_id' => $order->number,
-            'shipping' => (float) $order->delivery_fee,
+            'shipping' => $order->toBase($order->delivery_fee),
             ...($order->coupon_code ? ['coupon' => $order->coupon_code] : []),
         ]);
     }

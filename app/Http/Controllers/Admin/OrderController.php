@@ -68,13 +68,13 @@ class OrderController extends Controller
         $filters = $this->filters($request);
 
         $query = $this->query($filters)->withSum('items as item_count', 'quantity')
-            // Paid with Paystack TEST keys: no real money arrived.
+            // Paid with online-gateway TEST keys: no real money arrived.
             ->withExists(['payments as paid_in_test' => fn ($q) => $q->where('mode', 'test')->where('status', 'success')])
             ->withExists(['receipts as receipt_waiting' => fn ($q) => $q->where('status', 'pending')]);
         match ($filters['sort']) {
             'oldest' => $query->oldest()->oldest('id'),
-            'total_desc' => $query->orderByDesc('total')->latest('id'),
-            'total_asc' => $query->orderBy('total')->latest('id'),
+            'total_desc' => $query->orderByRaw('total * exchange_rate DESC')->latest('id'),
+            'total_asc' => $query->orderByRaw('total * exchange_rate ASC')->latest('id'),
             default => $query->latest()->latest('id'),
         };
 
@@ -86,7 +86,9 @@ class OrderController extends Controller
                 'number' => $o->number,
                 'customer_name' => $o->customer_name,
                 'customer_phone' => $o->customer_phone,
-                'total' => Money::format($o->total),
+                'total' => $o->money($o->total),
+                // Paid in USD (etc.): the store-currency value too.
+                'total_in_store_currency' => $o->inForeignCurrency() ? Money::format($o->toBase($o->total)) : null,
                 'item_count' => (int) $o->item_count,
                 'status' => $o->status,
                 'status_label' => Order::STATUSES[$o->status] ?? $o->status,
@@ -144,9 +146,12 @@ class OrderController extends Controller
                     (int) $o->item_count,
                     $o->items->map(fn ($i) => $i->quantity.' × '.$i->product_name.($i->variant_label ? " ({$i->variant_label})" : ''))->implode('; '),
                     $o->coupon_code,
-                    CsvExport::amount($o->subtotal),
-                    CsvExport::amount($o->discount_total),
-                    CsvExport::amount($o->delivery_fee),
+                    // In the store currency; orders paid in USD (etc.) at the rate they were placed at.
+                    CsvExport::amount($o->toBase($o->subtotal)),
+                    CsvExport::amount($o->toBase($o->discount_total)),
+                    CsvExport::amount($o->toBase($o->delivery_fee)),
+                    CsvExport::amount($o->toBase($o->total)),
+                    $o->currency(),
                     CsvExport::amount($o->total),
                     $o->notes,
                 ];
@@ -155,7 +160,7 @@ class OrderController extends Controller
 
         return CsvExport::download('orders', [
             'Order', 'Date', 'Status', 'Payment method', 'Payment status', 'Customer', 'Phone', 'WhatsApp', 'Email', 'Delivery or pickup', 'Shipping method',
-            'Address', 'City', 'State', 'Country', 'Items', 'Products', 'Coupon', "Subtotal ({$code})", "Discount ({$code})", "Delivery ({$code})", "Total ({$code})", 'Notes',
+            'Address', 'City', 'State', 'Country', 'Items', 'Products', 'Coupon', "Subtotal ({$code})", "Discount ({$code})", "Delivery ({$code})", "Total ({$code})", 'Paid in', 'Total paid', 'Notes',
         ], $rows);
     }
 
@@ -173,14 +178,15 @@ class OrderController extends Controller
             'paymentStatuses' => Order::PAYMENT_STATUSES,
             'paidAt' => $order->paid_at ? AdminList::localDate($order->paid_at, 'j M Y, g:i a') : null,
             'paymentReportedAt' => $order->payment_reported_at ? AdminList::localDate($order->payment_reported_at, 'j M Y, g:i a') : null,
-            // Online payment attempts (Paystack), newest first.
+            // Online payment attempts (Paystack, Flutterwave), newest first.
             'payments' => $order->payments()->get()->map(fn (\App\Models\Payment $p) => [
                 'id' => $p->id,
                 'reference' => $p->reference,
+                'provider' => \App\Services\Payments::gateway($p->provider)?->name() ?? $p->provider,
                 'status' => $p->status,
                 'status_label' => \App\Models\Payment::STATUSES[$p->status] ?? $p->status,
-                'amount' => Money::format($p->amount / 100),
-                'amount_paid' => $p->amount_paid !== null && $p->amount_paid !== $p->amount ? Money::format($p->amount_paid / 100) : null,
+                'amount' => Money::format($p->amount / 100, null, $p->currency),
+                'amount_paid' => $p->amount_paid !== null && $p->amount_paid !== $p->amount ? Money::format($p->amount_paid / 100, null, $p->currency) : null,
                 'channel' => $p->channel,
                 'mode' => $p->mode,
                 'message' => $p->message,
@@ -197,6 +203,8 @@ class OrderController extends Controller
                 'url' => route('admin.receipts.file', $r),
                 'at' => AdminList::localDate($r->created_at, 'j M Y, g:i a'),
             ]),
+            // Digital products: each download link with its use (created once the order is paid).
+            'downloads' => $order->items->contains('is_digital', true) ? $this->downloads($order) : null,
             // wa.me needs the international format; local numbers (0801…) get a call link only.
             'customerWhatsapp' => $order->customerWhatsappLink("Hello {$order->customer_name}, this is about your order #{$order->number}."),
         ]);
@@ -219,6 +227,31 @@ class OrderController extends Controller
         $emailed = $mailer->updated($order);
 
         return back()->with('success', "Order #{$order->number} updated.".($emailed ? ' The customer has been emailed.' : ''));
+    }
+
+    protected function downloads(Order $order): array
+    {
+        app(\App\Services\DigitalDelivery::class)->grant($order);
+
+        return $order->downloads()->with(['file', 'item', 'order'])->get()->map(fn (\App\Models\OrderDownload $d) => [
+            'id' => $d->id,
+            'name' => $d->name,
+            'product' => $d->item?->product_name,
+            'format' => $d->file?->format(),
+            'count' => $d->download_count,
+            'limit' => $d->download_limit,
+            'expires' => $d->expires_at ? AdminList::localDate($d->expires_at, 'j M Y') : null,
+            'last' => $d->last_downloaded_at ? AdminList::localDate($d->last_downloaded_at, 'j M Y, g:i a') : null,
+            'problem' => $d->problem(),
+        ])->all();
+    }
+
+    /** Give the customer their downloads again: counts back to zero, expiry from today. */
+    public function resetDownloads(Order $order): RedirectResponse
+    {
+        $count = app(\App\Services\DigitalDelivery::class)->reset($order);
+
+        return back()->with($count ? 'success' : 'error', $count ? 'Downloads reset: the customer can download again with the same links.' : 'This order has no download links yet. They are created once it’s paid.');
     }
 
     /** The order's emails as the customer (or owner) receives them. */

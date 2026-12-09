@@ -129,8 +129,8 @@ class Seo
         $images = $product->images->map(fn ($i) => Media::url($i->path))->filter()->values()->all();
 
         $this->productMeta = [
-            'product:price:amount' => number_format((float) $product->price, 2, '.', ''),
-            'product:price:currency' => $settings->currency_code,
+            'product:price:amount' => number_format(Currency::price($product->price), 2, '.', ''),
+            'product:price:currency' => Currency::active(),
             'product:availability' => in_array($product->availability, Product::PURCHASABLE, true) ? 'in stock' : ($product->availability === 'out_of_stock' ? 'out of stock' : 'available for order'),
             'product:condition' => 'new',
         ];
@@ -163,9 +163,9 @@ class Seo
             'offers' => $product->hasPriceRange() ? [
                 '@type' => 'AggregateOffer',
                 'url' => $product->url(),
-                'priceCurrency' => $settings->currency_code,
-                'lowPrice' => number_format((float) $product->price, 2, '.', ''),
-                'highPrice' => number_format((float) $product->price_max, 2, '.', ''),
+                'priceCurrency' => Currency::active(), // matches the prices shown on the page
+                'lowPrice' => number_format(Currency::price($product->price), 2, '.', ''),
+                'highPrice' => number_format(Currency::price($product->price_max), 2, '.', ''),
                 'offerCount' => $product->relationLoaded('variants') ? $product->variants->where('is_enabled', true)->count() : null,
                 'availability' => Product::SCHEMA_AVAILABILITY[$product->availability] ?? 'https://schema.org/InStock',
                 'itemCondition' => 'https://schema.org/NewCondition',
@@ -173,8 +173,8 @@ class Seo
             ] : [
                 '@type' => 'Offer',
                 'url' => $product->url(),
-                'priceCurrency' => $settings->currency_code,
-                'price' => number_format((float) $product->price, 2, '.', ''),
+                'priceCurrency' => Currency::active(), // matches the prices shown on the page
+                'price' => number_format(Currency::price($product->price), 2, '.', ''),
                 'availability' => Product::SCHEMA_AVAILABILITY[$product->availability] ?? 'https://schema.org/InStock',
                 'itemCondition' => 'https://schema.org/NewCondition',
                 'seller' => ['@type' => 'Organization', 'name' => $settings->business_name],

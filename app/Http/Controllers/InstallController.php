@@ -81,7 +81,7 @@ class InstallController extends Controller
             return redirect()->to(Installer::detectUrl().'/install/database');
         }
 
-        return view('install.site', ['url' => Installer::detectUrl(), 'kind' => 'store']);
+        return view('install.site', ['url' => Installer::detectUrl(), 'kind' => 'store', 'demos' => DemoSeeder::available()]);
     }
 
     public function finish(Request $request): View|RedirectResponse
@@ -92,7 +92,7 @@ class InstallController extends Controller
             'name' => ['required', 'string', 'max:255'],
             'email' => ['required', 'email', 'max:255'],
             'password' => ['required', 'string', \Illuminate\Validation\Rules\Password::defaults(), 'confirmed'],
-            'demo' => ['boolean'],
+            'demo' => ['nullable', 'string', 'in:'.implode(',', array_keys(DemoSeeder::available()))],
         ]);
         @set_time_limit(300);
 
@@ -109,12 +109,14 @@ class InstallController extends Controller
             Artisan::call('db:seed', ['--class' => EssentialSeeder::class, '--force' => true]);
             $steps[] = 'Added the settings and standard pages.';
 
-            if ($request->boolean('demo')) {
+            if ($data['demo'] ?? null) {
                 DemoSeeder::$confirmed = true;
+                DemoSeeder::$niche = $data['demo'];
                 try {
                     Artisan::call('db:seed', ['--class' => DemoSeeder::class, '--force' => true]);
                 } finally {
                     DemoSeeder::$confirmed = false;
+                    DemoSeeder::$niche = 'general';
                 }
                 $steps[] = 'Loaded the demo products.';
             }

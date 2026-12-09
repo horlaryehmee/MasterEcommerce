@@ -22,20 +22,20 @@ class AdminAlerts
     public function newOrder(Order $order): void
     {
         $this->later(fn () => [
-            'title' => "New order #{$order->number} · ".Money::format($order->total),
+            'title' => "New order #{$order->number} · ".$order->money($order->total),
             'body' => $order->customer_name.' · '.$order->itemCount().' '.($order->itemCount() === 1 ? 'item' : 'items').' · '.(Order::PAYMENT_METHODS[$order->payment_method] ?? $order->payment_method).($order->payment_status === 'paid' ? ' (paid)' : ''),
             'url' => route('admin.orders.show', $order, false),
             'tag' => 'order-'.$order->id,
         ]);
     }
 
-    /** Paystack reported a payment that doesn't match the order. */
+    /** The payment gateway reported a payment that doesn't match the order. */
     public function paymentFlagged(Payment $payment): void
     {
         $order = $payment->order;
         $this->later(fn () => [
             'title' => "Check payment for order #{$order->number}",
-            'body' => 'The amount or currency Paystack reported doesn’t match the order. It was not marked as paid.',
+            'body' => 'The amount or currency '.(\App\Services\Payments::gateway($payment->provider)?->name() ?? 'the payment provider').' reported doesn’t match the order. It was not marked as paid.',
             'url' => route('admin.orders.show', $order, false),
             'tag' => 'payment-'.$payment->id,
         ]);
@@ -58,7 +58,7 @@ class AdminAlerts
         $order = $receipt->order;
         $this->later(fn () => [
             'title' => "Payment receipt for order #{$order->number}",
-            'body' => $order->customer_name.' says they’ve paid '.Money::format($order->total).'. Check your bank, then confirm the payment.',
+            'body' => $order->customer_name.' says they’ve paid '.$order->money($order->total).'. Check your bank, then confirm the payment.',
             'url' => route('admin.orders.show', $order, false),
             'tag' => 'receipt-'.$receipt->id,
         ]);
@@ -70,7 +70,7 @@ class AdminAlerts
         $hasReceipt = $order->receipts()->exists();
         $this->later(fn () => [
             'title' => "Order #{$order->number}: customer says they’ve paid",
-            'body' => $order->customer_name.' sent '.Money::format($order->total).' by bank transfer'.($hasReceipt ? ' (receipt attached)' : '').'. Check your bank, then confirm the payment.',
+            'body' => $order->customer_name.' sent '.$order->money($order->total).' by bank transfer'.($hasReceipt ? ' (receipt attached)' : '').'. Check your bank, then confirm the payment.',
             'url' => route('admin.orders.show', $order, false),
             'tag' => 'order-'.$order->id.'-paid',
         ]);

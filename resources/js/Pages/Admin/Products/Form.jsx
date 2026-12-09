@@ -2,6 +2,7 @@ import { useForm } from '@inertiajs/react';
 import { ExternalLink, ImagePlus, Star, Trash2, Undo2 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Button, Card, Field, MarkdownField, PageHeader, Select, slugify, Textarea, TextInput, Toggle } from '@/Components/Admin/ui';
+import DigitalFilesEditor, { ProductTypePicker } from '@/Components/Admin/DigitalFilesEditor';
 import VariantsEditor from '@/Components/Admin/VariantsEditor';
 import AdminLayout from '@/Layouts/AdminLayout';
 import { putWithFiles } from '@/lib/forms';
@@ -161,7 +162,10 @@ function ImageManager({ existing, form, maxImages, maxUploadMb }) {
     );
 }
 
-export default function ProductForm({ product, categories, availabilityOptions, statuses, maxImages, maxUploadMb, maxVariants }) {
+/** Existing files as the form edits them (name, and address for links). */
+const editableFiles = (files) => (files ?? []).map((f) => ({ id: f.id, name: f.name, url: f.url ?? '' }));
+
+export default function ProductForm({ product, categories, availabilityOptions, statuses, maxImages, maxUploadMb, maxVariants, types, maxDigitalFiles, maxDigitalUploadMb }) {
     const editing = !!product.id;
     const [slugTouched, setSlugTouched] = useState(editing);
 
@@ -189,7 +193,17 @@ export default function ProductForm({ product, categories, availabilityOptions, 
             sku: v.sku ?? '',
             image: v.image ?? '',
         })),
+        // Digital products.
+        type: product.type ?? 'physical',
+        download_limit: product.download_limit ?? '',
+        download_expiry_days: product.download_expiry_days ?? '',
+        files: editableFiles(product.files),
+        remove_files: [],
+        new_files: [],
+        new_file_names: [],
+        new_links: [],
     });
+    const digital = form.data.type === 'digital';
     const hasVariants = form.data.options.length > 0;
 
     const set = (key) => (e) => form.setData(key, e.target.value);
@@ -199,12 +213,18 @@ export default function ProductForm({ product, categories, availabilityOptions, 
         const options = {
             forceFormData: true,
             preserveScroll: true,
-            onSuccess: () =>
+            onSuccess: (page) =>
                 form.setData((d) => ({
                     ...d,
                     images: [],
                     remove_images: [],
                     primary_image: '',
+                    // The saved files (with their new ids) become the ones to edit.
+                    files: editableFiles(page.props.product?.files),
+                    remove_files: [],
+                    new_files: [],
+                    new_file_names: [],
+                    new_links: [],
                 })),
         };
         if (editing) {
@@ -280,6 +300,8 @@ export default function ProductForm({ product, categories, availabilityOptions, 
 
                     <ImageManager existing={product.images ?? []} form={form} maxImages={maxImages} maxUploadMb={maxUploadMb} />
 
+                    {digital && <DigitalFilesEditor form={form} existing={product.files ?? []} maxFiles={maxDigitalFiles} maxUploadMb={maxDigitalUploadMb} />}
+
                     <VariantsEditor form={form} existingImages={product.images ?? []} availabilityOptions={availabilityOptions} maxVariants={maxVariants} />
 
                     <Card title="Search engine listing" description="Optional. Leave blank to use the product name and short description.">
@@ -299,6 +321,8 @@ export default function ProductForm({ product, categories, availabilityOptions, 
                 </div>
 
                 <div className="space-y-6">
+                    <ProductTypePicker value={form.data.type} onChange={(v) => form.setData('type', v)} types={types} />
+
                     <Card title="Visibility">
                         <div className="space-y-5">
                             <Select

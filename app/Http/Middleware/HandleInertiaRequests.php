@@ -70,6 +70,8 @@ class HandleInertiaRequests extends Middleware
             ],
             // Storefront template layout (Admin → Templates), and the preview bar while previewing one.
             'theme' => $isAdmin ? null : fn () => Themes::shared($request),
+            // The shopper's currency and the switcher's choices (only when a second currency is on).
+            'currency' => $isAdmin ? null : fn () => $this->currency(),
             // Per visitor, so never cached.
             'cart' => $isAdmin ? null : fn () => BusinessSetting::current()->shop_enabled ? app(Cart::class)->summary() : null,
             'admin' => $isAdmin && $request->user() ? fn () => [
@@ -81,8 +83,8 @@ class HandleInertiaRequests extends Middleware
                 // From the last cached check only; never contacts GitHub here.
                 'update_available' => (bool) (app(Updater::class)->cachedStatus()['available'] ?? false),
                 'version' => app(Updater::class)->currentVersion(),
-                // Shown on every admin page until Paystack is switched to live keys.
-                'paystack_test_mode' => app(\App\Services\Paystack::class)->inTestMode(),
+                // Shown on every admin page until each online gateway is switched to live keys.
+                'payments_test_mode' => \App\Services\Payments::inTestMode(),
                 // Notifications: lets each device turn itself on (or prompt) on any admin page.
                 'push' => [
                     'publicKey' => app(\App\Services\WebPush::class)->publicKey(),
@@ -135,7 +137,7 @@ class HandleInertiaRequests extends Middleware
             'whatsapp_url' => WhatsApp::generalLink($s),
             'show_floating_whatsapp' => $s->show_floating_whatsapp,
             'shop_enabled' => $s->shop_enabled,
-            'payment_methods' => $s->shop_enabled ? array_values($s->paymentMethods()) : [],
+            'payment_methods' => $s->shop_enabled ? array_values($s->paymentMethods(\App\Support\Currency::base($s))) : [],
             'footer_description' => $s->footer_description ?: $s->business_description,
             'copyright' => $s->copyright_text
                 ? str_replace('{year}', date('Y'), $s->copyright_text)
@@ -156,4 +158,25 @@ class HandleInertiaRequests extends Middleware
             'socials' => $socials,
         ];
     }
+
+    /** Currency switcher data: the active currency and the choices (null with only one). */
+    protected function currency(): ?array
+    {
+        $codes = \App\Support\Currency::codes();
+        if (count($codes) < 2) {
+            return null;
+        }
+        $names = ['NGN' => 'Nigerian naira', 'USD' => 'US dollar'];
+
+        return [
+            'active' => \App\Support\Currency::active(),
+            'base' => $codes[0],
+            'options' => collect($codes)->map(fn ($code) => [
+                'code' => $code,
+                'symbol' => \App\Support\Currency::format($code)['symbol'] ?: $code,
+                'name' => $names[$code] ?? $code,
+            ])->all(),
+        ];
+    }
+
 }

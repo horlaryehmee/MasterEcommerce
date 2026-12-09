@@ -176,6 +176,21 @@
     }
 }
 
+/* Pixel's floating header is a little taller (it sits inset from the top). */
+.store-shell[data-theme='pixel'] .sticky-below-header {
+    top: 4.5rem;
+}
+@media (max-width: 1023px) {
+    html[data-header-hidden] .store-shell[data-theme='pixel'] .sticky-below-header {
+        top: 0;
+    }
+}
+@media (min-width: 1024px) {
+    .store-shell[data-theme='pixel'] .sticky-below-header {
+        top: 5rem;
+    }
+}
+
 @media (prefers-reduced-motion: reduce) {
     *,
     *::before,
@@ -207,8 +222,8 @@ body:has(.store-shell) :is(h1, h2, h3, .font-heading) {
 }
 
 /* Atelier (fashion): crisp, square corners on the page's images and panels. Buttons follow Branding → Button shape. */
-.store-shell[data-theme='atelier'] main :is(.rounded-xl, .rounded-2xl, .rounded-3xl, .rounded-\[1\.5rem\], .rounded-\[2rem\]) {
-    border-radius: 2px;
+.store-shell[data-theme='atelier'] main :is(.rounded-lg, .rounded-xl, .rounded-2xl, .rounded-3xl, .rounded-\[10px\], .rounded-\[1\.5rem\], .rounded-\[2rem\]) {
+    border-radius: 0;
 }
 
 

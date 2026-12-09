@@ -4,6 +4,7 @@ import EmptyState from '@/Components/Store/EmptyState';
 import AboutSection from '@/Components/Store/Home/AboutSection';
 import FeaturedCategories from '@/Components/Store/Home/FeaturedCategories';
 import Hero from '@/Components/Store/Home/Hero';
+import HowItWorks from '@/Components/Store/Home/HowItWorks';
 import Marquee from '@/Components/Store/Home/Marquee';
 import ProductSection from '@/Components/Store/Home/ProductSection';
 import PromoBanner from '@/Components/Store/Home/PromoBanner';
@@ -26,6 +27,8 @@ export default function Home({ hero, marquee, categories, featured, newArrivals,
         why: <WhyChooseUs why={why} />,
         about: <AboutSection about={about} />,
         reviews: <ReviewsSection reviews={reviews} />,
+        // Pixel (digital products): Choose → Pay → Download. Hidden in an empty shop.
+        steps: isEmpty ? null : <HowItWorks />,
     };
 
     return (

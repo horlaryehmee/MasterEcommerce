@@ -1,9 +1,8 @@
 import { router } from '@inertiajs/react';
 import { useState } from 'react';
-import Breadcrumbs from '@/Components/Store/Breadcrumbs';
+import CategoryHeader from '@/Components/Store/CategoryHeader';
 import EmptyState from '@/Components/Store/EmptyState';
 import GridLoading from '@/Components/Store/GridLoading';
-import Img from '@/Components/Store/Img';
 import Pagination from '@/Components/Store/Pagination';
 import { ProductGrid } from '@/Components/Store/ProductCard';
 import SortSelect from '@/Components/Store/SortSelect';
@@ -23,20 +22,7 @@ export default function CategoryShow({ category, products, filters, sorts }) {
 
     return (
         <StoreLayout>
-            <div className="bg-surface text-on-surface">
-                <div className={`container-page grid items-center gap-6 py-6 sm:py-10 ${category.image ? 'md:grid-cols-[1fr_auto]' : ''}`}>
-                    <div>
-                        <Breadcrumbs items={[{ label: 'Home', href: '/' }, { label: 'Categories', href: '/categories' }, { label: category.name }]} />
-                        <h1 className="mt-3 text-[1.75rem] leading-tight font-bold tracking-tight text-stone-900 sm:mt-4 sm:text-4xl">{category.name}</h1>
-                        {category.description && <p className="mt-3 max-w-2xl text-[15px] leading-relaxed text-stone-600">{category.description}</p>}
-                    </div>
-                    {category.image && (
-                        <div className="hidden h-40 w-40 overflow-hidden rounded-3xl bg-white/60 md:block lg:h-48 lg:w-48">
-                            <Img image={category.image} eager sizes="192px" className="h-full w-full object-cover" />
-                        </div>
-                    )}
-                </div>
-            </div>
+            <CategoryHeader category={category} />
 
             <div className="container-page py-5 sm:py-10">
                 <div className="flex items-center justify-between gap-4 border-b border-stone-100 pb-4 sm:pb-6">

@@ -18,10 +18,17 @@ Subtotal: {{ $detail['subtotal'] }}
 @if ($detail['coupon_code'])
 Coupon ({{ $detail['coupon_code'] }}): {{ $detail['discount'] ? '-'.$detail['discount'] : 'Applied' }}
 @endif
+@if ($detail['fulfilment'] !== 'digital')
 {{ $detail['shipping_method'] ?: 'Delivery' }}: {{ $detail['shipping_cost'] }}
+@endif
 Total: {{ $detail['total'] }}
+@include('mail.partials.downloads-text')
 
+@if ($detail['fulfilment'] === 'digital')
+Delivery: digital download, nothing to ship.
+@else
 {{ $detail['fulfilment'] === 'pickup' ? 'Pickup from' : 'Deliver to' }}: {{ $detail['address_line'] ?: 'We will share the pickup details with you.' }}
+@endif
 @if ($forOwner)
 Customer: {{ $detail['customer_name'] }}, {{ $detail['customer_phone'] }}{{ $detail['customer_whatsapp'] && $detail['customer_whatsapp'] !== $detail['customer_phone'] ? ', WhatsApp '.$detail['customer_whatsapp'] : '' }}{{ $detail['customer_email'] ? ', '.$detail['customer_email'] : '' }}
 @endif

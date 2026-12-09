@@ -33,7 +33,9 @@
             <strong style="color:#18181b;">{{ $detail['customer_name'] }}</strong> placed an order on your website.
         @else
             Hi {{ $detail['customer_name'] }}, we’ve received your order <strong style="color:#18181b;">#{{ $detail['number'] }}</strong>
-            @if ($detail['payment_status'] === 'paid')
+            @if ($detail['payment_status'] === 'paid' && $detail['fulfilment'] === 'digital')
+                {{ $detail['payment_method'] === 'free' ? 'and your downloads are ready below.' : 'and your payment. Your downloads are ready below.' }}
+            @elseif ($detail['payment_status'] === 'paid')
                 and your payment. We’ll let you know when it’s on its way.
             @else
                 and will be in touch to confirm it.
@@ -43,14 +45,24 @@
 
     @include('mail.partials.meta')
 
+    @unless ($forOwner)
+        @include('mail.partials.downloads')
+    @endunless
+
     <h2 style="{{ $h2 }}">Order summary</h2>
     @include('mail.partials.items')
 
+    @if (! $forOwner && $detail['has_digital'] && $detail['payment_status'] !== 'paid')
+        <div style="{{ $box }} background-color:#f5f3ff; color:#4c1d95;">
+            <strong>Your downloads</strong> will be sent to this email address and shown on your order page as soon as your payment is confirmed.
+        </div>
+    @endif
+
     {{-- How to pay (customer) --}}
     @if (! $forOwner && $detail['payment_status'] !== 'paid')
-        @if ($detail['payment_method'] === 'paystack')
+        @if (\App\Services\Payments::isOnline($detail['payment_method']))
             <div style="{{ $box }} background-color:#fffbeb; color:#78350f;">
-                <strong>Payment pending.</strong> If you didn’t finish paying, open your order and tap “Pay now” to pay {{ $detail['total'] }} securely with Paystack.
+                <strong>Payment pending.</strong> If you didn’t finish paying, open your order and tap “Pay now” to pay {{ $detail['total'] }} securely with {{ \App\Services\Payments::gateway($detail['payment_method'])->name() }}.
             </div>
         @elseif ($detail['payment_method'] === 'bank_transfer' && $settings->bank_account_number)
             <div style="{{ $box }} background-color:#f4f4f5; color:#3f3f46;">
@@ -76,11 +88,16 @@
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:28px 0 0 0;">
         <tr>
             <td class="stack stack-gap" width="50%" valign="top" style="padding-right:12px; font-family:Arial, Helvetica, sans-serif; font-size:14px; line-height:22px; color:#3f3f46;">
+                @if ($detail['fulfilment'] === 'digital')
+                    <span style="display:block; margin-bottom:6px; font-size:13px; letter-spacing:0.6px; text-transform:uppercase; color:#71717a; font-weight:bold;">Delivery</span>
+                    Digital download: nothing to ship.
+                @else
                 <span style="display:block; margin-bottom:6px; font-size:13px; letter-spacing:0.6px; text-transform:uppercase; color:#71717a; font-weight:bold;">{{ $detail['fulfilment'] === 'pickup' ? 'Pickup from' : 'Deliver to' }}</span>
                 {{ $detail['customer_name'] }}<br>
                 {{ $detail['address_line'] ?: 'We will share the pickup details with you.' }}
                 @if ($detail['shipping_method'])
                     <br><span style="color:#71717a;">{{ $detail['shipping_method'] }}</span>
+                @endif
                 @endif
             </td>
             <td class="stack" width="50%" valign="top" style="padding-left:12px; font-family:Arial, Helvetica, sans-serif; font-size:14px; line-height:22px; color:#3f3f46;">
@@ -101,7 +118,7 @@
         <div style="{{ $box }} background-color:#fffbeb; color:#78350f;"><strong>Note:</strong> {{ $detail['notes'] }}</div>
     @endif
 
-    @include('mail.partials.button', ['url' => $orderUrl, 'label' => $forOwner ? 'Open order in admin' : ($detail['payment_method'] === 'paystack' && $detail['payment_status'] !== 'paid' ? 'View order & pay' : 'View your order')])
+    @include('mail.partials.button', ['url' => $orderUrl, 'label' => $forOwner ? 'Open order in admin' : (\App\Services\Payments::isOnline($detail['payment_method']) && $detail['payment_status'] !== 'paid' ? 'View order & pay' : 'View your order')])
 
     @unless ($forOwner)
         <p style="margin:24px 0 0 0; font-size:13px; line-height:20px; color:#71717a; text-align:center;">

@@ -19,10 +19,15 @@
         @include('install.field', ['name' => 'password', 'label' => 'Admin password', 'type' => 'password', 'help' => $minPassword ?? 'At least 8 characters with letters and numbers.'])
         @include('install.field', ['name' => 'password_confirmation', 'label' => 'Repeat password', 'type' => 'password'])
         @if ($kind === 'store')
-            <label class="flex items-start gap-3 rounded-xl bg-zinc-50 p-3 text-sm">
-                <input type="hidden" name="demo" value="0">
-                <input type="checkbox" name="demo" value="1" class="mt-0.5 h-4 w-4 rounded border-zinc-300" @checked(old('demo'))>
-                <span><span class="block font-medium">Add demo products</span><span class="block text-xs text-zinc-500">Sample categories and products to see how it looks. You can delete them later.</span></span>
+            <label class="block rounded-xl bg-zinc-50 p-3 text-sm">
+                <span class="block font-medium">Demo products</span>
+                <span class="mb-2 block text-xs text-zinc-500">Sample categories, products and pictures to see how it looks, with a matching template. You can delete them later.</span>
+                <select name="demo" class="h-11 w-full rounded-lg border border-zinc-300 bg-white px-3 text-sm">
+                    <option value="">No demo: start empty</option>
+                    @foreach ($demos as $key => $label)
+                        <option value="{{ $key }}" @selected(old('demo') === $key)>{{ $label }}</option>
+                    @endforeach
+                </select>
             </label>
         @endif
         <button class="flex h-12 w-full items-center justify-center rounded-xl bg-zinc-900 text-sm font-semibold text-white hover:bg-zinc-700 disabled:opacity-60">Install</button>

@@ -117,7 +117,7 @@ class Report
         $row = DB::table('orders')
             ->whereNotIn('status', \App\Models\Order::NOT_SALES)
             ->whereBetween('created_at', [$this->from->utc(), $this->to->endOfDay()->utc()])
-            ->selectRaw('COUNT(*) as count, COALESCE(SUM(total), 0) as revenue')->first();
+            ->selectRaw('COUNT(*) as count, COALESCE(SUM(total * exchange_rate), 0) as revenue')->first();
 
         return ['count' => (int) $row->count, 'revenue' => (float) $row->revenue];
     }

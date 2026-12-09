@@ -1,5 +1,5 @@
 import { Link, router } from '@inertiajs/react';
-import { ArrowRight, Info, ShoppingCart, Trash2, Truck } from 'lucide-react';
+import { ArrowRight, Download, Info, ShoppingCart, Trash2, Truck } from 'lucide-react';
 import { useState } from 'react';
 import Breadcrumbs from '@/Components/Store/Breadcrumbs';
 import CouponBox from '@/Components/Store/CouponBox';
@@ -32,7 +32,13 @@ function CartLine({ item }) {
                     <p className="shrink-0 text-sm font-bold text-stone-900 sm:text-base">{item.line_total}</p>
                 </div>
                 <div className="mt-auto flex items-center justify-between pt-3">
-                    <QuantityStepper value={item.quantity} onChange={setQuantity} min={1} size="sm" disabled={busy} label={`Quantity of ${item.name}`} />
+                    {item.is_digital ? (
+                        <span className="inline-flex items-center gap-1.5 rounded-full bg-surface px-3 py-1.5 text-xs font-semibold text-stone-700">
+                            <Download size={14} /> Digital download
+                        </span>
+                    ) : (
+                        <QuantityStepper value={item.quantity} onChange={setQuantity} min={1} size="sm" disabled={busy} label={`Quantity of ${item.name}`} />
+                    )}
                     <button type="button" onClick={remove} disabled={busy} className="inline-flex items-center gap-1.5 rounded-full px-2 py-1.5 text-xs font-medium text-stone-500 hover:bg-red-50 hover:text-red-700">
                         <Trash2 size={15} /> Remove
                     </button>

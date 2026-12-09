@@ -1,5 +1,5 @@
-import { Link, useForm } from '@inertiajs/react';
-import { Banknote, Check, CreditCard, ChevronDown, Info, Landmark, Loader2, Lock, Package, Store, Truck } from 'lucide-react';
+import { Link, router, useForm } from '@inertiajs/react';
+import { Banknote, Check, CreditCard, ChevronDown, Download, Info, Landmark, Loader2, Lock, Package, Store, Truck } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
 import { WhatsAppIcon } from '@/Components/Icons';
 import Breadcrumbs from '@/Components/Store/Breadcrumbs';
@@ -13,7 +13,40 @@ const PAYMENT_INFO = {
     delivery: { icon: Banknote, text: 'Pay with cash or bank transfer when your order arrives.' },
     bank_transfer: { icon: Landmark, text: 'Our account details are shown after you place the order.' },
     paystack: { icon: CreditCard, text: 'Card, bank transfer or USSD on Paystack’s secure page. Your card details never reach this website.' },
+    flutterwave: { icon: CreditCard, text: 'Card, bank transfer, USSD or mobile money on Flutterwave’s secure page. Your card details never reach this website.' },
 };
+
+/** Online gateways: the customer is sent to their secure page to pay. */
+const ONLINE = { paystack: 'Paystack', flutterwave: 'Flutterwave' };
+
+/** Paying in the second currency (USD): card only. One tap switches back to the store currency. */
+function CurrencyNote({ note }) {
+    const [busy, setBusy] = useState(false);
+    const others = note.baseOptions.filter((label) => !/online/i.test(label));
+    return (
+        <div className="mb-4 flex gap-3 rounded-2xl bg-sky-50 px-4 py-3 text-sm text-sky-950">
+            <Info size={18} className="mt-0.5 shrink-0 text-sky-700" />
+            <div className="min-w-0">
+                <p>
+                    You’re paying in <strong>{note.code}</strong>, by card or other online payment.
+                </p>
+                {others.length > 0 && (
+                    <p className="mt-1 text-sky-900">
+                        Prefer {others.join(', ').toLowerCase()}?{' '}
+                        <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => router.post('/currency', { currency: note.base }, { preserveScroll: true, onStart: () => setBusy(true), onFinish: () => setBusy(false) })}
+                            className="font-semibold underline underline-offset-2 disabled:opacity-60"
+                        >
+                            {busy ? 'Switching…' : `Pay in ${note.base} instead`}
+                        </button>
+                    </p>
+                )}
+            </div>
+        </div>
+    );
+}
 
 function Field({ label, error, optional, children, htmlFor }) {
     return (
@@ -124,7 +157,7 @@ function useShippingRates(country, state, postcode, initial, refreshKey) {
     return { rates, loading };
 }
 
-export default function Checkout({ items, subtotal, discount = 0, coupon, couponsEnabled, couponNotice, countries, states, defaultCountry, shippingConfigured, initialRates, paymentMethods, money }) {
+export default function Checkout({ digitalOnly = false, hasDigital = false, items, subtotal, discount = 0, coupon, couponsEnabled, couponNotice, countries, states, defaultCountry, shippingConfigured, initialRates, paymentMethods, money, currencyNote = null }) {
     const form = useForm({
         customer_name: '',
         customer_phone: '',
@@ -168,11 +201,15 @@ export default function Checkout({ items, subtotal, discount = 0, coupon, coupon
     const pickup = rate?.type === 'local_pickup';
     const fee = rate?.cost ?? 0;
     const total = Math.max(0, subtotal - discount) + fee;
+    // Free downloads (or a 100% coupon): nothing to pay, so no payment step.
+    const free = digitalOnly && total <= 0;
+    const emailRequired = hasDigital || d.payment_method in ONLINE;
     const count = items.reduce((n, i) => n + i.quantity, 0);
     const needsState = !!countryStates && !d.state;
 
     let shippingLabel;
-    if (!shippingConfigured) shippingLabel = 'To be confirmed';
+    if (digitalOnly) shippingLabel = 'Not needed';
+    else if (!shippingConfigured) shippingLabel = 'To be confirmed';
     else if (loading) shippingLabel = 'Calculating…';
     else if (rate) shippingLabel = rate.cost > 0 ? fmt(rate.cost) : 'Free';
     else shippingLabel = needsState ? 'Choose your state' : 'Not available';
@@ -198,7 +235,7 @@ export default function Checkout({ items, subtotal, discount = 0, coupon, coupon
                             <Input label="Full name" autoComplete="name" required maxLength={120} value={d.customer_name} onChange={(e) => set('customer_name', e.target.value)} error={err.customer_name} />
                             <div className="grid gap-4 sm:grid-cols-2">
                                 <Input label="Phone number" type="tel" autoComplete="tel" inputMode="tel" required maxLength={40} placeholder="0801 234 5678" value={d.customer_phone} onChange={(e) => set('customer_phone', e.target.value)} error={err.customer_phone} />
-                                <Input label="Email" type="email" autoComplete="email" optional={d.payment_method !== 'paystack'} maxLength={160} placeholder={d.payment_method === 'paystack' ? 'Your payment receipt is sent here' : 'For your order confirmation'} value={d.customer_email} onChange={(e) => set('customer_email', e.target.value)} error={err.customer_email} />
+                                <Input label="Email" type="email" autoComplete="email" optional={!emailRequired} required={emailRequired} maxLength={160} placeholder={hasDigital ? 'Your download links are sent here' : d.payment_method in ONLINE ? 'Your payment receipt is sent here' : 'For your order confirmation'} value={d.customer_email} onChange={(e) => set('customer_email', e.target.value)} error={err.customer_email} />
                             </div>
                             <div className="rounded-2xl bg-stone-50 p-4">
                                 <label className="flex cursor-pointer items-center gap-3 text-sm text-stone-800">
@@ -225,7 +262,28 @@ export default function Checkout({ items, subtotal, discount = 0, coupon, coupon
                             </div>
                         </Section>
 
+                        {digitalOnly ? (
+                            <Section step={2} title="Delivery">
+                                <div className="flex items-start gap-3 rounded-2xl bg-surface/70 p-4">
+                                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand text-on-brand">
+                                        <Download size={18} />
+                                    </span>
+                                    <p className="text-sm text-stone-700">
+                                        <strong className="block text-stone-900">Instant download, nothing to ship</strong>
+                                        {free ? 'Your files open as soon as you place the order' : 'Your files open as soon as your payment is confirmed'}, on your order page and in your email.
+                                    </p>
+                                </div>
+                                <Field label="Order note" optional error={err.notes}>
+                                    <textarea rows={2} maxLength={1000} className={`${inputCls(err.notes)} h-auto py-3`} placeholder="Anything we should know?" value={d.notes} onChange={(e) => set('notes', e.target.value)} />
+                                </Field>
+                            </Section>
+                        ) : (
                         <Section step={2} title="Delivery">
+                            {hasDigital && (
+                                <p className="flex items-start gap-2 rounded-2xl bg-surface/70 px-4 py-3 text-sm text-stone-700">
+                                    <Download size={17} className="mt-0.5 shrink-0" /> Your digital items are downloaded, not shipped: the delivery below is for the rest of your order.
+                                </p>
+                            )}
                             <div className="grid gap-4 sm:grid-cols-2">
                                 {countries.length === 1 ? (
                                     <Field label="Country">
@@ -314,15 +372,21 @@ export default function Checkout({ items, subtotal, discount = 0, coupon, coupon
                                 <textarea rows={2} maxLength={1000} className={`${inputCls(err.notes)} h-auto py-3`} placeholder="Anything we should know?" value={d.notes} onChange={(e) => set('notes', e.target.value)} />
                             </Field>
                         </Section>
+                        )}
 
-                        <Section step={3} title="Payment">
-                            <div className="space-y-3">
-                                {paymentMethods.map((m) => (
-                                    <Choice key={m.value} name="payment_method" value={m.value} checked={d.payment_method === m.value} onChange={(v) => set('payment_method', v)} icon={PAYMENT_INFO[m.value]?.icon} title={m.label} text={PAYMENT_INFO[m.value]?.text} />
-                                ))}
-                            </div>
-                            {err.payment_method && <p className="text-xs font-medium text-red-600">{err.payment_method}</p>}
-                        </Section>
+                        {free ? (
+                            err.payment_method && <p className="text-xs font-medium text-red-600">{err.payment_method}</p>
+                        ) : (
+                            <Section step={3} title="Payment">
+                                {currencyNote && <CurrencyNote note={currencyNote} />}
+                                <div className="space-y-3">
+                                    {paymentMethods.map((m) => (
+                                        <Choice key={m.value} name="payment_method" value={m.value} checked={d.payment_method === m.value} onChange={(v) => set('payment_method', v)} icon={PAYMENT_INFO[m.value]?.icon} title={m.label} text={PAYMENT_INFO[m.value]?.text} />
+                                    ))}
+                                </div>
+                                {err.payment_method && <p className="text-xs font-medium text-red-600">{err.payment_method}</p>}
+                            </Section>
+                        )}
                     </div>
 
                     <aside className="lg:sticky lg:top-28 lg:self-start">
@@ -368,10 +432,12 @@ export default function Checkout({ items, subtotal, discount = 0, coupon, coupon
                                         <dd className="shrink-0 font-medium text-emerald-700">{discount > 0 ? `−${fmt(discount)}` : 'Applied'}</dd>
                                     </div>
                                 )}
-                                <div className="flex justify-between gap-3">
-                                    <dt className="min-w-0 truncate text-stone-600">{rate ? rate.title : 'Delivery'}</dt>
-                                    <dd className={`shrink-0 ${fee > 0 ? 'font-medium text-stone-900' : 'text-stone-500'}`}>{shippingLabel}</dd>
-                                </div>
+                                {!digitalOnly && (
+                                    <div className="flex justify-between gap-3">
+                                        <dt className="min-w-0 truncate text-stone-600">{rate ? rate.title : 'Delivery'}</dt>
+                                        <dd className={`shrink-0 ${fee > 0 ? 'font-medium text-stone-900' : 'text-stone-500'}`}>{shippingLabel}</dd>
+                                    </div>
+                                )}
                                 <div className="flex items-baseline justify-between border-t border-stone-100 pt-3">
                                     <dt className="text-base font-semibold text-stone-900">Total</dt>
                                     <dd className="text-2xl font-bold tracking-tight text-stone-950">{fmt(total)}</dd>
@@ -382,10 +448,11 @@ export default function Checkout({ items, subtotal, discount = 0, coupon, coupon
 
                             <button type="submit" disabled={form.processing || (shippingConfigured && (loading || !rate))} className="btn-primary mt-5 h-13 w-full text-base">
                                 {form.processing ? <Loader2 size={18} className="animate-spin" /> : <Lock size={16} />}
-                                {d.payment_method === 'paystack' ? 'Continue to secure payment' : 'Place order'} · {fmt(total)}
+                                {free ? 'Get my download' : d.payment_method in ONLINE ? 'Continue to secure payment' : 'Place order'}
+                                {!free && ` · ${fmt(total)}`}
                             </button>
                             <p className="mt-3 text-center text-xs text-stone-500">
-                                {d.payment_method === 'paystack' ? 'You’ll pay on Paystack’s secure page. Your card details never reach this website.' : 'No card details needed. You can review your order on the next page.'}
+                                {free ? 'Free: no payment needed. Your files open on the next page.' : d.payment_method in ONLINE ? `You’ll pay on ${ONLINE[d.payment_method]}’s secure page. Your card details never reach this website.` : 'No card details needed. You can review your order on the next page.'}
                             </p>
                         </div>
                     </aside>

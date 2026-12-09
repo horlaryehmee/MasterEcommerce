@@ -4,8 +4,11 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\BusinessSetting;
+use App\Support\DemoContent;
 use App\Support\Fonts;
 use App\Support\Themes;
+use Database\Seeders\DemoSeeder;
+use Database\Seeders\NicheDemoSeeder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -38,6 +41,16 @@ class TemplateController extends Controller
             ])->values(),
             // "Use this template" from the storefront preview bar opens its confirmation here.
             'apply' => Themes::exists($request->query('apply')) ? $request->query('apply') : null,
+            'demo' => [
+                'options' => collect(DemoSeeder::available())->map(fn (string $label, string $key) => [
+                    'key' => $key,
+                    'name' => DemoSeeder::NICHES[$key][1],
+                    'label' => $label,
+                    'template' => Themes::ALL[$key === 'general' ? Themes::DEFAULT : NicheDemoSeeder::data($key)['template']]['name'],
+                ])->values(),
+                'current' => DemoContent::current(),
+                'blocked' => DemoContent::blockedReason(),
+            ],
         ]);
     }
 

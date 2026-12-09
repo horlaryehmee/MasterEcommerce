@@ -5,7 +5,7 @@ import StoreLayout from '@/Layouts/StoreLayout';
 import './about.css';
 
 const WIDTH = 'mx-auto max-w-7xl px-5 sm:px-6 md:px-12';
-const PILL = 'inline-flex min-h-11 items-center justify-center gap-2 rounded-full px-6 py-3 text-sm font-semibold transition-colors';
+const PILL = 'inline-flex min-h-11 items-center justify-center gap-2 rounded-[var(--btn-radius,9999px)] px-6 py-3 text-sm font-semibold transition-colors';
 
 export default function About({ page, values, collection, stats = [], cta }) {
     const { brand } = usePage().props;

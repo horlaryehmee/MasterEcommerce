@@ -24,6 +24,8 @@
 
     @include('mail.partials.meta')
 
+    @include('mail.partials.downloads')
+
     <h2 style="margin:28px 0 8px 0; font-family:Arial, Helvetica, sans-serif; font-size:13px; letter-spacing:0.6px; text-transform:uppercase; color:#71717a; font-weight:bold;">Your order</h2>
     @include('mail.partials.items')
 

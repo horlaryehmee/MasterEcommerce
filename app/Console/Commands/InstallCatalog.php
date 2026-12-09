@@ -3,7 +3,6 @@
 namespace App\Console\Commands;
 
 use App\Models\User;
-use Database\Seeders\DemoSeeder;
 use Database\Seeders\EssentialSeeder;
 use Illuminate\Console\Command;
 use Throwable;
@@ -12,7 +11,8 @@ use Throwable;
 class InstallCatalog extends Command
 {
     protected $signature = 'catalog:install
-        {--demo : Also load the Nexa Stores demo content}
+        {--demo : Also load demo content}
+        {--niche=general : Which demo: general, fashion, electronics, beauty or flowers}
         {--no-admin : Skip creating the administrator account}';
 
     protected $description = 'Install the catalog: migrate, essential setup, storage link and administrator account';
@@ -44,7 +44,7 @@ class InstallCatalog extends Command
         }
 
         if ($this->option('demo')) {
-            $this->call('db:seed', ['--class' => DemoSeeder::class, '--force' => true]);
+            $this->call('catalog:demo', ['niche' => $this->option('niche')]);
         }
 
         if (! $this->option('no-admin') && ! User::query()->exists()) {

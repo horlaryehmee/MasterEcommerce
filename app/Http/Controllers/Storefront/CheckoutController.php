@@ -9,7 +9,6 @@ use App\Models\Order;
 use App\Services\Cart;
 use App\Services\Coupons;
 use App\Services\OrderMailer;
-use App\Services\Paystack;
 use App\Services\Shipping;
 use App\Services\Stats\Collector;
 use App\Support\Seo;
@@ -38,8 +37,12 @@ class CheckoutController extends StorefrontController
         $default = $this->shipping->defaultCountry($s);
 
         $coupon = $this->cart->coupon();
+        $digitalOnly = ! $this->cart->requiresShipping();
 
         return $this->page('Storefront/Checkout', [
+            // Only downloads: no address or delivery step; an email is needed to receive them.
+            'digitalOnly' => $digitalOnly,
+            'hasDigital' => $this->cart->hasDigital(),
             'items' => $this->cart->toArray(),
             'subtotal' => $this->cart->subtotal(),
             'discount' => $this->cart->discount(),
@@ -50,10 +53,16 @@ class CheckoutController extends StorefrontController
             // Dropdown states for the allowed countries that have them.
             'states' => collect($countries)->keys()->mapWithKeys(fn ($c) => [$c => Shipping::states($c)])->filter()->all(),
             'defaultCountry' => $default,
-            'shippingConfigured' => $this->shipping->isConfigured(),
-            'initialRates' => $this->publicRates($this->ratesFor($default, null, null)),
-            'paymentMethods' => collect($s->paymentMethods())->map(fn ($label, $key) => ['value' => $key, 'label' => $label])->values(),
-            'money' => $s->moneyFormat(),
+            'shippingConfigured' => ! $digitalOnly && $this->shipping->isConfigured(),
+            'initialRates' => $digitalOnly ? [] : $this->publicRates($this->ratesFor($default, null, null)),
+            'paymentMethods' => collect($this->paymentMethods($s, $digitalOnly))->map(fn ($label, $key) => ['value' => $key, 'label' => $label])->values(),
+            'money' => \App\Support\Currency::format(),
+            // Paying in the second currency: say so, and offer the store currency (more ways to pay).
+            'currencyNote' => \App\Support\Currency::isForeign() ? [
+                'code' => \App\Support\Currency::active(),
+                'base' => \App\Support\Currency::base($s),
+                'baseOptions' => array_values($s->paymentMethods(\App\Support\Currency::base($s))),
+            ] : null,
             'track' => [Tracking::beginCheckout($this->cart->lines(), $this->cart->total(), $coupon['coupon']->code ?? null)],
         ], Seo::make()->title('Checkout')->noindex());
     }
@@ -81,16 +90,24 @@ class CheckoutController extends StorefrontController
             return redirect()->route('cart.show')->with('error', 'Your cart is empty — the items may no longer be available.');
         }
 
+        // Only downloads: nothing to ship, so no address, delivery option or "pay on delivery".
+        $digitalOnly = ! $this->cart->requiresShipping();
+        $hasDigital = $this->cart->hasDigital();
+        // Free downloads (or a 100% coupon): no payment step at all.
+        $free = $digitalOnly && $this->cart->total() <= 0;
+        $methods = $this->paymentMethods($s, $digitalOnly);
+
         $countries = $this->shipping->allowedCountries($s);
-        $states = Shipping::states((string) $request->input('country'));
-        $configured = $this->shipping->isConfigured();
+        $states = $digitalOnly ? [] : Shipping::states((string) $request->input('country'));
+        $configured = ! $digitalOnly && $this->shipping->isConfigured();
 
         // Pickup needs no delivery address; find out before validating.
-        $rates = isset($countries[$request->input('country')])
+        $rates = ! $digitalOnly && isset($countries[$request->input('country')])
             ? $this->ratesFor($request->input('country'), $request->input('state'), $request->input('postcode'))
             : collect();
         $rate = $rates->firstWhere('id', (int) $request->input('shipping_method'));
         $pickup = $rate && $rate['type'] === 'local_pickup';
+        $address = ! $digitalOnly && ! $pickup;
 
         $data = $request->validate([
             'customer_name' => ['required', 'string', 'max:120'],
@@ -98,16 +115,16 @@ class CheckoutController extends StorefrontController
             // Ticked "same as my phone number" (the default) or a separate WhatsApp number.
             'whatsapp_same' => ['nullable', 'boolean'],
             'customer_whatsapp' => [Rule::requiredIf(! $request->boolean('whatsapp_same', true)), 'nullable', 'string', 'max:40', 'regex:/^\+?[0-9()\-\s.]{7,40}$/'],
-            // Paystack sends the receipt to this address, so it's required for online payment.
-            'customer_email' => ['required_if:payment_method,paystack', 'nullable', 'email:rfc', 'max:160'],
-            'country' => ['required', Rule::in(array_keys($countries))],
+            // The payment gateway sends the receipt to this address, and downloads are delivered there too.
+            'customer_email' => [Rule::requiredIf($hasDigital || \App\Services\Payments::isOnline($request->input('payment_method'))), 'nullable', 'email:rfc', 'max:160'],
+            'country' => $digitalOnly ? ['nullable'] : ['required', Rule::in(array_keys($countries))],
             'state' => $states !== [] ? ['required', Rule::in(array_keys($states))] : ['nullable', 'string', 'max:80'],
-            'city' => [Rule::requiredIf(! $pickup), 'nullable', 'string', 'max:120'],
-            'address' => [Rule::requiredIf(! $pickup), 'nullable', 'string', 'max:500'],
+            'city' => [Rule::requiredIf($address), 'nullable', 'string', 'max:120'],
+            'address' => [Rule::requiredIf($address), 'nullable', 'string', 'max:500'],
             'postcode' => ['nullable', 'string', 'max:20'],
             'shipping_method' => [Rule::requiredIf($configured), 'nullable', 'integer'],
             'notes' => ['nullable', 'string', 'max:1000'],
-            'payment_method' => ['required', Rule::in(array_keys($s->paymentMethods()))],
+            'payment_method' => $free ? ['nullable'] : ['required', Rule::in(array_keys($methods))],
         ], [
             'customer_phone.regex' => 'Enter a valid phone number.',
             'customer_whatsapp.required' => 'Enter your WhatsApp number, or tick “Same as my phone number”.',
@@ -118,7 +135,9 @@ class CheckoutController extends StorefrontController
             'city.required' => 'Enter your town or city.',
             'shipping_method.required' => 'Choose a delivery option.',
             'payment_method.in' => 'Choose how you would like to pay.',
-            'customer_email.required_if' => 'Enter your email address to pay online. Your receipt is sent there.',
+            'customer_email.required' => $hasDigital
+                ? 'Enter your email address. Your download links are sent there.'
+                : 'Enter your email address to pay online. Your receipt is sent there.',
         ], [
             'customer_name' => 'name',
             'customer_phone' => 'phone number',
@@ -141,7 +160,7 @@ class CheckoutController extends StorefrontController
         $fee = $rate['cost'] ?? 0.0;
         $couponId = $this->cart->coupon()['coupon']->id ?? null;
 
-        $order = DB::transaction(function () use ($data, $rate, $pickup, $states, $subtotal, $fee, $lines, $s, $couponId) {
+        $order = DB::transaction(function () use ($data, $rate, $pickup, $states, $subtotal, $fee, $lines, $s, $couponId, $digitalOnly, $free) {
             // Lock the coupon so two orders can't both take its last use, then check it
             // again with the customer's details (allowed emails, uses per customer).
             $applied = null;
@@ -157,34 +176,50 @@ class CheckoutController extends StorefrontController
                 }
             }
             $discount = $applied['discount'] ?? 0.0;
+            $total = round(max(0, $subtotal - $discount) + $fee, 2);
+            // Re-checked under the coupon lock: free only if it really costs nothing.
+            if ($free && $total > 0) {
+                throw ValidationException::withMessages(['payment_method' => 'Choose how you would like to pay.']);
+            }
+            $method = $free ? 'free' : $data['payment_method'];
 
             $order = Order::query()->create([
                 'customer_name' => $data['customer_name'],
                 'customer_phone' => $data['customer_phone'],
                 'customer_whatsapp' => ($data['whatsapp_same'] ?? true) || blank($data['customer_whatsapp'] ?? null) ? $data['customer_phone'] : $data['customer_whatsapp'],
                 'customer_email' => $data['customer_email'] ?? null,
-                'fulfilment' => $pickup ? 'pickup' : 'delivery',
-                'shipping_country' => $data['country'],
+                'fulfilment' => $digitalOnly ? 'digital' : ($pickup ? 'pickup' : 'delivery'),
+                // Digital: no address. The store's country still lets local phone numbers become WhatsApp links.
+                'shipping_country' => $digitalOnly ? $this->shipping->defaultCountry($s) : $data['country'],
                 // Stored as the readable name ("Lagos"), so orders read well everywhere.
-                'shipping_state' => $states[$data['state'] ?? ''] ?? ($data['state'] ?? null),
+                'shipping_state' => $digitalOnly ? null : ($states[$data['state'] ?? ''] ?? ($data['state'] ?? null)),
                 // For pickup, `address` holds the pickup point the customer chose.
-                'address' => $pickup ? $rate['address'] : $data['address'],
-                'city' => $pickup ? null : $data['city'],
-                'postcode' => $data['postcode'] ?? null,
+                'address' => $digitalOnly ? null : ($pickup ? $rate['address'] : $data['address']),
+                'city' => $digitalOnly || $pickup ? null : $data['city'],
+                'postcode' => $digitalOnly ? null : ($data['postcode'] ?? null),
                 'shipping_zone_name' => $rate['zone'] ?? null,
                 'shipping_method' => $rate['title'] ?? null,
                 'shipping_method_type' => $rate['type'] ?? null,
                 'notes' => $data['notes'] ?? null,
-                'payment_method' => $data['payment_method'],
-                // Online payment: not an order to fulfil until Paystack confirms the money.
-                'status' => $data['payment_method'] === 'paystack' ? 'awaiting_payment' : 'pending',
+                'payment_method' => $method,
+                // Online payment: not an order to fulfil until the gateway confirms the money.
+                // Free downloads are paid (nothing to pay) and complete straight away.
+                'status' => match ($method) {
+                    'paystack', 'flutterwave' => 'awaiting_payment',
+                    'free' => 'completed',
+                    default => 'pending',
+                },
+                'payment_status' => $free ? 'paid' : 'unpaid',
+                'paid_at' => $free ? now() : null,
                 'subtotal' => $subtotal,
                 'coupon_id' => $applied['coupon']->id ?? null,
                 'coupon_code' => $applied['coupon']->code ?? null,
                 'discount_total' => $discount,
                 'delivery_fee' => $fee,
-                'total' => round(max(0, $subtotal - $discount) + $fee, 2),
-                'currency_code' => $s->currency_code,
+                'total' => $total,
+                // The shopper's currency, and its value in the store currency (for reports).
+                'currency_code' => \App\Support\Currency::active(),
+                'exchange_rate' => \App\Support\Currency::rate(),
             ]);
 
             $order->items()->createMany($lines->map(fn (array $l) => [
@@ -194,12 +229,16 @@ class CheckoutController extends StorefrontController
                 'variant_label' => $l['variant']?->label(),
                 'sku' => $l['variant']?->sku,
                 'product_slug' => $l['product']->slug,
+                'is_digital' => $l['product']->isDigital(),
                 'image_path' => ($l['variant']?->image ?? $l['product']->primaryImage)?->path,
                 'unit_price' => $l['unit_price'],
                 'quantity' => $l['quantity'],
                 'line_total' => $l['line_total'],
                 'discount' => $applied['lines'][$l['key']] ?? 0,
             ])->all());
+
+            // Free downloads: open them now (paid orders otherwise get theirs when the payment lands).
+            app(\App\Services\DigitalDelivery::class)->grant($order);
 
             return $order;
         });
@@ -209,17 +248,17 @@ class CheckoutController extends StorefrontController
         // Let this browser reopen its own orders.
         $request->session()->push('orders', $order->token);
         $this->mailer->placed($order->load('items'));
-        // Phone notification to the admin (online payments: once paid, from App\Services\Paystack).
+        // Phone notification to the admin (online payments: once paid, from App\Services\Concerns\SettlesPayments).
         if ($order->status !== 'awaiting_payment') {
             app(\App\Services\AdminAlerts::class)->newOrder($order);
         }
 
-        // Online payment: straight to Paystack's secure page. If it can't start, the
+        // Online payment: straight to the gateway's secure page. If it can't start, the
         // order is still saved and its page offers "Pay now".
-        if ($order->payment_method === 'paystack') {
+        if ($gateway = \App\Services\Payments::gateway($order->payment_method)) {
             try {
                 // The purchase is tracked (and emails sent) only after the payment succeeds.
-                return \Inertia\Inertia::location(app(Paystack::class)->initialize($order, $request->ip()));
+                return \Inertia\Inertia::location($gateway->initialize($order, $request->ip()));
             } catch (\RuntimeException $e) {
                 return redirect()->route('orders.show', $order->token)->with('error', $e->getMessage());
             }
@@ -235,7 +274,23 @@ class CheckoutController extends StorefrontController
             return collect();
         }
 
-        return $this->shipping->rates($country, $state, $postcode, $this->cart->total(), $this->cart->count(), $this->cart->hasFreeShippingCoupon());
+        // Per-item shipping costs count only the items that are shipped.
+        return $this->shipping->rates($country, $state, $postcode, $this->cart->total(), $this->cart->physicalCount(), $this->cart->hasFreeShippingCoupon());
+    }
+
+    /**
+     * Payment options for this cart. Downloads can't be paid "on delivery", so a
+     * digital-only cart leaves that out (unless it's the only option the shop has).
+     */
+    protected function paymentMethods(BusinessSetting $s, bool $digitalOnly): array
+    {
+        // In the second currency (USD) only online payments that accept it.
+        $methods = $s->paymentMethods(\App\Support\Currency::active());
+        if ($digitalOnly && count($methods) > 1) {
+            unset($methods['delivery']);
+        }
+
+        return $methods;
     }
 
     protected function publicRates(Collection $rates): array

@@ -8,6 +8,7 @@ use App\Models\Category;
 use App\Models\Product;
 use App\Models\ProductImage;
 use App\Models\ProductVariant;
+use App\Services\DigitalFiles;
 use App\Services\ImageStorage;
 use App\Support\AdminList;
 use App\Support\CsvExport;
@@ -36,7 +37,7 @@ class ProductController extends Controller
         'price_desc' => 'Price (highest)',
     ];
 
-    public const TAGS = ['featured' => 'Featured', 'new_arrival' => 'New arrival', 'on_sale' => 'On sale', 'variants' => 'Has options'];
+    public const TAGS = ['featured' => 'Featured', 'new_arrival' => 'New arrival', 'on_sale' => 'On sale', 'variants' => 'Has options', 'digital' => 'Digital'];
 
     protected function filters(Request $request): array
     {
@@ -68,6 +69,7 @@ class ProductController extends Controller
             'new_arrival' => $q->where('is_new_arrival', true),
             'on_sale' => $q->whereNotNull('compare_at_price')->whereColumn('compare_at_price', '>', 'price'),
             'variants' => $q->where('has_variants', true),
+            'digital' => $q->where('type', 'digital'),
             default => null,
         };
         match ($f['sort']) {
@@ -98,6 +100,7 @@ class ProductController extends Controller
                 'price' => $p->hasPriceRange() ? Money::format($p->price).' – '.Money::format($p->price_max) : Money::format($p->price),
                 'compare_at_price' => $p->hasDiscount() && ! $p->hasPriceRange() ? Money::format($p->compare_at_price) : null,
                 'variants_count' => $p->has_variants ? $p->variants_count : 0,
+                'is_digital' => $p->isDigital(),
                 'status' => $p->status,
                 'availability' => Product::AVAILABILITY[$p->availability] ?? $p->availability,
                 'is_featured' => $p->is_featured,
@@ -151,11 +154,13 @@ class ProductController extends Controller
         ], $rows);
     }
 
-    public function create(): Response
+    public function create(Request $request): Response
     {
         return Inertia::render('Admin/Products/Form', $this->formProps(new Product([
             'availability' => 'in_stock',
             'status' => Product::STATUS_PUBLISHED,
+            // "Add digital product" links straight to a digital product.
+            'type' => $request->query('type') === 'digital' ? 'digital' : 'physical',
         ])));
     }
 
@@ -166,6 +171,7 @@ class ProductController extends Controller
             $product->slug = Slug::unique(Product::class, $request->input('slug') ?: $request->input('name'));
             $product->save();
             $this->syncVariants($product, $request, $this->syncImages($product, $request));
+            $this->syncDigitalFiles($product, $request);
 
             return $product;
         });
@@ -175,7 +181,7 @@ class ProductController extends Controller
 
     public function edit(Product $product): Response
     {
-        return Inertia::render('Admin/Products/Form', $this->formProps($product->load(['images', 'variants'])));
+        return Inertia::render('Admin/Products/Form', $this->formProps($product->load(['images', 'variants', 'files'])));
     }
 
     public function update(ProductRequest $request, Product $product): RedirectResponse
@@ -185,6 +191,7 @@ class ProductController extends Controller
             $product->slug = Slug::unique(Product::class, $request->input('slug') ?: $request->input('name'), $product->id);
             $product->save();
             $this->syncVariants($product, $request, $this->syncImages($product, $request));
+            $this->syncDigitalFiles($product, $request);
         });
 
         return back()->with('success', $this->savedMessage('Product saved.'));
@@ -263,9 +270,61 @@ class ProductController extends Controller
     protected function deleteProduct(Product $product): void
     {
         $paths = $product->images()->pluck('path');
+        $files = $product->files()->whereNotNull('path')->pluck('path');
         $product->delete();
         // Remove files only after the database row is gone.
         $paths->each(fn ($path) => $this->images->delete($path));
+        $files->each(fn ($path) => app(DigitalFiles::class)->delete($path));
+    }
+
+    /**
+     * Digital products: rename, remove and add the files and links buyers get.
+     * A product switched back to physical keeps its files (unused) in case it's switched again.
+     */
+    protected function syncDigitalFiles(Product $product, ProductRequest $request): void
+    {
+        if (! $product->isDigital()) {
+            $product->syncDigitalFormats();
+
+            return;
+        }
+
+        $removeIds = array_map('intval', $request->input('remove_files', []));
+        $product->files()->whereIn('id', $removeIds)->get()->each->delete();
+
+        $order = 0;
+        $existing = $product->files()->get()->keyBy('id');
+        foreach ($request->validated('files') ?? [] as $row) {
+            $file = $existing->get((int) $row['id']);
+            if (! $file || in_array($file->id, $removeIds, true)) {
+                continue;
+            }
+            $file->update([
+                'name' => $row['name'],
+                'url' => $file->isLink() && filled($row['url'] ?? null) ? $row['url'] : $file->url,
+                'sort_order' => $order++,
+            ]);
+        }
+        $order = max($order, (int) $product->files()->max('sort_order') + 1);
+
+        $names = $request->input('new_file_names', []);
+        foreach ($request->file('new_files', []) as $i => $upload) {
+            try {
+                $stored = app(DigitalFiles::class)->store($upload);
+            } catch (RuntimeException $e) {
+                throw ValidationException::withMessages(["new_files.{$i}" => $e->getMessage()]);
+            }
+            // If the transaction fails later, don't leave the file behind.
+            DB::afterRollBack(fn () => app(DigitalFiles::class)->delete($stored['path']));
+            $name = trim((string) ($names[$i] ?? '')) ?: pathinfo($stored['original_name'], PATHINFO_FILENAME);
+            $product->files()->create([...$stored, 'kind' => 'file', 'name' => mb_substr($name, 0, 160), 'sort_order' => $order++]);
+        }
+
+        foreach ($request->validated('new_links') ?? [] as $link) {
+            $product->files()->create(['kind' => 'link', 'name' => $link['name'], 'url' => $link['url'], 'sort_order' => $order++]);
+        }
+
+        $product->syncDigitalFormats();
     }
 
     protected function attributes(ProductRequest $request): array
@@ -273,6 +332,7 @@ class ProductController extends Controller
         $data = $request->safe()->only([
             'name', 'short_description', 'description', 'price', 'compare_at_price', 'category_id',
             'availability', 'status', 'is_featured', 'is_new_arrival', 'seo_title', 'seo_description',
+            'type', 'download_limit', 'download_expiry_days',
         ]);
 
         // Variable products: price and availability come from the variants (worked out after saving them).
@@ -431,10 +491,26 @@ class ProductController extends Controller
                     'url' => Media::url($i->path, 'sm'),
                     'is_primary' => $i->is_primary,
                 ]),
+                'type' => $product->type ?: 'physical',
+                'download_limit' => $product->download_limit,
+                'download_expiry_days' => $product->download_expiry_days,
+                'files' => $product->files->map(fn (\App\Models\ProductFile $f) => [
+                    'id' => $f->id,
+                    'name' => $f->name,
+                    'kind' => $f->kind,
+                    'url' => $f->isLink() ? $f->url : null,
+                    'original_name' => $f->original_name,
+                    'format' => $f->format(),
+                    'size' => $f->sizeLabel(),
+                ])->values(),
             ] : [
                 'availability' => $product->availability,
                 'status' => $product->status,
+                'type' => $product->type ?: 'physical',
             ],
+            'types' => Product::TYPES,
+            'maxDigitalFiles' => config('catalog.max_digital_files'),
+            'maxDigitalUploadMb' => max(1, (int) floor(DigitalFiles::maxUploadKb() / 1024)),
             'categories' => Category::query()->ordered()->get(['id', 'name']),
             'availabilityOptions' => Product::AVAILABILITY,
             'statuses' => Product::STATUSES,

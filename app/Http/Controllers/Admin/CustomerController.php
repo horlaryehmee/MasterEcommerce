@@ -97,7 +97,8 @@ class CustomerController extends Controller
 
         $latest = $orders->first();
         $counted = $orders->whereNotIn('status', Order::NOT_SALES);
-        $spent = $counted->sum(fn ($o) => (float) $o->total);
+        // In the store currency (orders paid in USD count at the rate they were placed at).
+        $spent = $counted->sum(fn ($o) => $o->toBase($o->total));
 
         $products = OrderItem::query()
             ->whereIn('order_id', $counted->pluck('id'))
@@ -128,7 +129,7 @@ class CustomerController extends Controller
             'orders' => $orders->take(50)->map(fn (Order $o) => [
                 'id' => $o->id,
                 'number' => $o->number,
-                'total' => Money::format($o->total),
+                'total' => $o->money($o->total),
                 'status' => $o->status,
                 'status_label' => Order::STATUSES[$o->status] ?? $o->status,
                 'payment_status' => $o->payment_status,
@@ -199,7 +200,7 @@ class CustomerController extends Controller
             ->select('customer_key')
             ->selectRaw('COUNT(*) as orders_count')
             ->selectRaw("SUM(CASE WHEN status NOT IN ('cancelled', 'awaiting_payment') THEN 1 ELSE 0 END) as paid_count")
-            ->selectRaw("SUM(CASE WHEN status NOT IN ('cancelled', 'awaiting_payment') THEN total ELSE 0 END) as spent")
+            ->selectRaw("SUM(CASE WHEN status NOT IN ('cancelled', 'awaiting_payment') THEN total * exchange_rate ELSE 0 END) as spent")
             ->selectRaw('MIN(created_at) as first_order_at')
             ->selectRaw('MAX(created_at) as last_order_at')
             ->selectRaw('MAX(id) as last_order_id')

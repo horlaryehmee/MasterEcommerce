@@ -51,11 +51,28 @@ class OrderUpdated extends Mailable
             'headline' => $this->headline(),
             'intro' => $this->message(),
             'orderUrl' => $this->order->url(),
+            'downloads' => $this->downloads(),
         ]);
+    }
+
+    /** Download links that work right now (digital products in a paid order). */
+    protected function downloads(): array
+    {
+        return array_values(array_filter($this->order->downloadLinks(), fn (array $d) => $d['available']));
+    }
+
+    /** Paid or completed, with downloads to hand over: that's the news. */
+    protected function deliversDownloads(): bool
+    {
+        return in_array($this->event, ['payment.paid', 'status.completed'], true) && $this->downloads() !== [];
     }
 
     public function headline(): string
     {
+        if ($this->deliversDownloads()) {
+            return 'Your downloads are ready';
+        }
+
         return match ($this->event) {
             'status.confirmed' => 'Your order is confirmed',
             'status.shipped' => $this->order->isPickup() ? 'Your order is ready for pickup' : 'Your order is on its way',
@@ -70,6 +87,9 @@ class OrderUpdated extends Mailable
     protected function message(): string
     {
         $o = $this->order;
+        if ($this->deliversDownloads()) {
+            return "Thank you! We've received your payment for order #{$o->number}. Your files are ready: download them below, or from your order page at any time.";
+        }
 
         return match ($this->event) {
             'status.confirmed' => "Good news — we've confirmed order #{$o->number} and are getting it ready.",

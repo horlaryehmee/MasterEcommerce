@@ -3,7 +3,9 @@
 namespace App\Http\Requests\Admin;
 
 use App\Models\Product;
+use App\Services\DigitalFiles;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
@@ -49,6 +51,9 @@ class ProductRequest extends FormRequest
         }
 
         $this->merge([
+            'type' => $this->input('type') ?: 'physical',
+            'download_limit' => $this->filled('download_limit') ? $this->input('download_limit') : null,
+            'download_expiry_days' => $this->filled('download_expiry_days') ? $this->input('download_expiry_days') : null,
             'slug' => $this->filled('slug') ? Str::slug((string) $this->input('slug')) : null,
             'compare_at_price' => $this->filled('compare_at_price') ? $this->input('compare_at_price') : null,
             'category_id' => $this->filled('category_id') ? $this->input('category_id') : null,
@@ -100,6 +105,24 @@ class ProductRequest extends FormRequest
             'remove_images.*' => ['integer'],
             // "existing:{id}" or "new:{index}" — which image is the main one.
             'primary_image' => ['nullable', 'string', 'regex:/^(existing|new):\d+$/'],
+
+            // Digital products: what buyers receive, and for how long.
+            'type' => ['required', Rule::in(array_keys(Product::TYPES))],
+            'download_limit' => ['nullable', 'integer', 'min:1', 'max:10000'],
+            'download_expiry_days' => ['nullable', 'integer', 'min:1', 'max:3650'],
+            'files' => ['nullable', 'array'],
+            'files.*.id' => ['required', 'integer'],
+            'files.*.name' => ['required', 'string', 'max:160'],
+            'files.*.url' => ['nullable', 'url:http,https', 'max:2048'],
+            'remove_files' => ['nullable', 'array'],
+            'remove_files.*' => ['integer'],
+            'new_files' => ['nullable', 'array', 'max:'.config('catalog.max_digital_files')],
+            'new_files.*' => ['file', 'max:'.DigitalFiles::maxUploadKb()],
+            'new_file_names' => ['nullable', 'array'],
+            'new_file_names.*' => ['nullable', 'string', 'max:160'],
+            'new_links' => ['nullable', 'array', 'max:'.config('catalog.max_digital_files')],
+            'new_links.*.name' => ['required', 'string', 'max:160'],
+            'new_links.*.url' => ['required', 'url:http,https', 'max:2048'],
         ];
     }
 
@@ -116,7 +139,31 @@ class ProductRequest extends FormRequest
                 }
             },
             fn (Validator $validator) => $this->hasOptions() && ! $validator->errors()->hasAny(['options*', 'variants']) ? $this->checkVariants($validator) : null,
+            fn (Validator $validator) => $this->input('type') === 'digital' ? $this->checkDigitalFiles($validator) : null,
         ];
+    }
+
+    /** No server scripts, not too many files, and something to deliver before it goes on sale. */
+    protected function checkDigitalFiles(Validator $validator): void
+    {
+        foreach ($this->file('new_files', []) as $i => $file) {
+            if ($file instanceof UploadedFile && ! DigitalFiles::allowed($file)) {
+                $validator->errors()->add("new_files.{$i}", '“'.$file->getClientOriginalName().'” can’t be uploaded: this type of file isn’t allowed.');
+            }
+        }
+
+        $product = $this->route('product');
+        $kept = $product ? $product->files()->whereNotIn('id', array_map('intval', $this->input('remove_files', [])))->count() : 0;
+        $total = $kept + count($this->file('new_files', [])) + count($this->input('new_links', []));
+        $max = config('catalog.max_digital_files');
+
+        if ($total > $max) {
+            $validator->errors()->add('new_files', "A digital product can have at most {$max} files and links.");
+        }
+        // Customers would pay and receive nothing.
+        if ($total === 0 && $this->input('status') === Product::STATUS_PUBLISHED) {
+            $validator->errors()->add('new_files', 'Add at least one file or link for buyers to download, or save as a draft.');
+        }
     }
 
     /** Values unique per option, every variant a real and unique combination, at least one on sale. */
@@ -174,6 +221,13 @@ class ProductRequest extends FormRequest
             'images.*.dimensions' => 'Images must be at most 8000 × 8000 pixels.',
             'slug.alpha_dash' => 'The URL slug may only contain letters, numbers and dashes.',
             'slug.unique' => 'Another product already uses this URL slug.',
+            'new_files.*.max' => 'Each file must be smaller than '.round(DigitalFiles::maxUploadKb() / 1024).' MB. For bigger files, add a link instead (Google Drive, Dropbox…).',
+            'new_files.*.uploaded' => 'The file didn’t upload: it may be larger than the server allows ('.round(DigitalFiles::maxUploadKb() / 1024).' MB).',
+            'new_links.*.url.url' => 'Enter a full web address starting with https://',
+            'new_links.*.url.required' => 'Enter the link’s web address.',
+            'new_links.*.name.required' => 'Name this link, e.g. “Video course”.',
+            'files.*.name.required' => 'Give this file a name.',
+            'files.*.url.url' => 'Enter a full web address starting with https://',
         ];
     }
 

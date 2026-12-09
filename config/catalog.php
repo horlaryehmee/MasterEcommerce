@@ -50,4 +50,12 @@ return [
     // the original. Logos and graphics are stored losslessly regardless.
     'image_quality' => (int) env('CATALOG_IMAGE_QUALITY', 90),
 
+    // Digital products: largest file the owner can upload, in MB. The server's
+    // upload_max_filesize / post_max_size must also allow it (the admin shows
+    // the smaller of the two). Files are kept on the private "digital" disk.
+    'max_digital_file_mb' => (int) env('CATALOG_MAX_DIGITAL_FILE_MB', 512),
+
+    // Files and links one digital product can deliver.
+    'max_digital_files' => 10,
+
 ];

@@ -34,6 +34,7 @@ class BusinessSetting extends Model
         'boxed' => ['Boxed', 'Each product in a bordered card with the price and a bag button side by side.'],
         'portrait' => ['Portrait', 'Tall, edge-to-edge photos with minimal text — made for clothing and fashion.'],
         'soft' => ['Soft', 'Rounded cards on a soft tint, centred text and a round add button — gentle and friendly.'],
+        'digital' => ['Digital', 'A wide cover with the file formats on it and “Instant download” — made for e-books, courses and templates.'],
     ];
 
     /** Product card image shape, on top of the card design ("auto" = as the design does it). */
@@ -64,6 +65,11 @@ class BusinessSetting extends Model
         'launch_auto_open' => true,
         'launch_show_contact' => true,
         'paystack_mode' => 'test',
+        'flutterwave_mode' => 'test',
+        'currency_rate_mode' => 'auto',
+        'currency_rounding' => 'exact',
+        'currency_default' => 'base',
+        'currency_markup' => 0,
         'primary_color' => '#111827',
         'secondary_color' => '#F4F1EC',
         'accent_color' => '#C2410C',
@@ -126,6 +132,14 @@ class BusinessSetting extends Model
             'mail_password' => 'encrypted',
             'paystack_test_secret_key' => 'encrypted',
             'paystack_live_secret_key' => 'encrypted',
+            'flutterwave_test_secret_key' => 'encrypted',
+            'flutterwave_live_secret_key' => 'encrypted',
+            'flutterwave_webhook_hash' => 'encrypted',
+            'pay_flutterwave_enabled' => 'boolean',
+            'multi_currency_enabled' => 'boolean',
+            'paystack_second_currency' => 'boolean',
+            'flutterwave_second_currency' => 'boolean',
+            'currency_auto_rate_at' => 'datetime',
             'vapid_private_key' => 'encrypted',
             'pay_paystack_enabled' => 'boolean',
             'reviews_enabled' => 'boolean',
@@ -140,23 +154,39 @@ class BusinessSetting extends Model
     }
 
     /** Never sent to the browser. */
-    protected $hidden = ['update_token', 'mail_password', 'paystack_test_secret_key', 'paystack_live_secret_key', 'vapid_private_key'];
+    protected $hidden = ['update_token', 'mail_password', 'paystack_test_secret_key', 'paystack_live_secret_key', 'flutterwave_test_secret_key', 'flutterwave_live_secret_key', 'flutterwave_webhook_hash', 'vapid_private_key'];
 
     /**
      * Payment methods customers can choose at checkout (key => label). WhatsApp
-     * needs a valid number; bank transfer needs an account number. Never empty:
-     * falls back to pay on delivery.
+     * needs a valid number; bank transfer needs an account number. In the store
+     * currency it's never empty: falls back to pay on delivery.
+     *
+     * In the second currency (USD for a naira store) only online gateways the
+     * owner has confirmed can take it are offered: bank transfer, pay on delivery
+     * and WhatsApp are settled in the store currency. $strict: no fallback.
      */
-    public function paymentMethods(): array
+    public function paymentMethods(?string $currency = null, bool $strict = false): array
     {
+        $currency = strtoupper($currency ?? \App\Support\Currency::active());
+
+        if ($currency !== \App\Support\Currency::base($this)) {
+            $methods = $this->multi_currency_enabled && $currency === \App\Support\Currency::second($this) ? array_filter([
+                'paystack' => $this->pay_paystack_enabled && $this->paystack_second_currency && app(\App\Services\Paystack::class)->ready($this, $currency),
+                'flutterwave' => $this->pay_flutterwave_enabled && $this->flutterwave_second_currency && app(\App\Services\Flutterwave::class)->ready($this, $currency),
+            ]) : [];
+
+            return array_intersect_key(Order::PAYMENT_METHODS, $methods);
+        }
+
         $methods = array_filter([
             'whatsapp' => $this->pay_whatsapp_enabled && \App\Support\WhatsApp::normalize($this->whatsapp_number),
             'delivery' => $this->pay_on_delivery_enabled,
             'bank_transfer' => $this->pay_bank_transfer_enabled && filled($this->bank_account_number),
             'paystack' => $this->pay_paystack_enabled && app(\App\Services\Paystack::class)->ready($this),
+            'flutterwave' => $this->pay_flutterwave_enabled && app(\App\Services\Flutterwave::class)->ready($this),
         ]);
 
-        $keys = array_keys($methods) ?: ['delivery'];
+        $keys = array_keys($methods) ?: ($strict ? [] : ['delivery']);
 
         return array_intersect_key(Order::PAYMENT_METHODS, array_flip($keys));
     }

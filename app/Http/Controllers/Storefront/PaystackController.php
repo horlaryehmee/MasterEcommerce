@@ -3,16 +3,12 @@
 namespace App\Http\Controllers\Storefront;
 
 use App\Http\Controllers\Controller;
-use App\Models\Order;
 use App\Models\Payment;
 use App\Services\Paystack;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Log;
-use Inertia\Inertia;
-use RuntimeException;
-use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
 
 /**
  * Customer-facing Paystack routes. None of them trusts what the browser or the
@@ -25,26 +21,11 @@ class PaystackController extends Controller
 
     public function __construct(protected Paystack $paystack) {}
 
-    /** "Pay now" on the order page (a new attempt for an unpaid Paystack order). */
-    public function pay(Request $request, string $token): SymfonyResponse
-    {
-        $order = Order::query()->where('token', $token)->firstOrFail();
-        if (! $order->awaitsOnlinePayment()) {
-            return redirect()->route('orders.show', $token);
-        }
-
-        try {
-            return Inertia::location($this->paystack->initialize($order, $request->ip()));
-        } catch (RuntimeException $e) {
-            return redirect()->route('orders.show', $token)->with('error', $e->getMessage());
-        }
-    }
-
     /** Paystack sends the customer back here: ?reference=… */
     public function callback(Request $request): RedirectResponse
     {
         $reference = (string) $request->query('reference', $request->query('trxref', ''));
-        $payment = preg_match(self::REFERENCE, $reference) ? Payment::query()->where('reference', $reference)->with('order')->first() : null;
+        $payment = preg_match(self::REFERENCE, $reference) ? Payment::query()->where('reference', $reference)->where('provider', 'paystack')->with('order')->first() : null;
         abort_unless($payment && $payment->order, 404);
 
         $order = $payment->order;
@@ -92,7 +73,7 @@ class PaystackController extends Controller
         $reference = (string) data_get($event, 'data.reference', '');
 
         if (data_get($event, 'event') === 'charge.success' && preg_match(self::REFERENCE, $reference)) {
-            $payment = Payment::query()->where('reference', $reference)->first();
+            $payment = Payment::query()->where('reference', $reference)->where('provider', 'paystack')->first();
             // Don't take the webhook's word for it either: verify with the API.
             if ($payment && $this->paystack->verify($payment) === null) {
                 return response('Verification unavailable', 503);

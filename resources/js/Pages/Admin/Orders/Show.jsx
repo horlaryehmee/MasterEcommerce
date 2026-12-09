@@ -1,5 +1,5 @@
 import { Link, router } from '@inertiajs/react';
-import { ExternalLink, MapPin, Phone, Truck } from 'lucide-react';
+import { Download, ExternalLink, MapPin, Phone, RotateCcw, Truck } from 'lucide-react';
 import { useState } from 'react';
 import { WhatsAppIcon } from '@/Components/Icons';
 import { OrderStatusBadge, PaymentStatusBadge } from '@/Components/Admin/OrderBadges';
@@ -36,7 +36,45 @@ function StatusPicker({ label, field, value, options, orderId }) {
 
 const PAYMENT_COLORS = { success: 'bg-emerald-50 text-emerald-700', flagged: 'bg-red-50 text-red-700', failed: 'bg-zinc-100 text-zinc-600', abandoned: 'bg-zinc-100 text-zinc-600', pending: 'bg-amber-50 text-amber-800' };
 
-export default function OrderShow({ order, statuses, paymentStatuses, customerWhatsapp, customer, payments = [], receipts = [], paidAt, paymentReportedAt }) {
+/** Digital products: each file's download link, how often it was used, and a reset. */
+function Downloads({ downloads, order }) {
+    const [busy, setBusy] = useState(false);
+    const reset = () =>
+        router.post(`/admin/orders/${order.id}/downloads/reset`, {}, { preserveScroll: true, onStart: () => setBusy(true), onFinish: () => setBusy(false) });
+
+    return (
+        <Card
+            title="Downloads"
+            description={downloads.length ? 'The customer’s private download links. They work while the order is paid and not cancelled.' : 'Download links are created as soon as this order is paid.'}
+            actions={
+                downloads.length > 0 && (
+                    <button type="button" onClick={reset} disabled={busy} className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-300 px-3 py-1.5 text-xs font-semibold text-zinc-800 hover:bg-zinc-50 disabled:opacity-50">
+                        <RotateCcw size={13} /> Reset downloads
+                    </button>
+                )
+            }
+        >
+            {downloads.length > 0 && (
+                <ul className="divide-y divide-zinc-100">
+                    {downloads.map((d) => (
+                        <li key={d.id} className="flex items-start gap-3 py-2.5 text-sm">
+                            <span className="mt-0.5 rounded bg-zinc-100 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-zinc-600">{d.format || 'FILE'}</span>
+                            <span className="min-w-0 flex-1">
+                                <span className="block font-medium text-zinc-900">{d.name}</span>
+                                <span className="block text-xs text-zinc-500">
+                                    {[d.product, `${d.count}${d.limit ? ` of ${d.limit}` : ''} ${d.count === 1 && !d.limit ? 'download' : 'downloads'}`, d.expires && `expires ${d.expires}`, d.last && `last ${d.last}`].filter(Boolean).join(' · ')}
+                                </span>
+                                {d.problem && <span className="mt-0.5 block text-xs text-amber-700">{d.problem}</span>}
+                            </span>
+                        </li>
+                    ))}
+                </ul>
+            )}
+        </Card>
+    );
+}
+
+export default function OrderShow({ order, statuses, paymentStatuses, customerWhatsapp, customer, payments = [], receipts = [], paidAt, paymentReportedAt, downloads = null }) {
     const tel = order.customer_phone.replace(/[^\d+]/g, '');
 
     return (
@@ -66,7 +104,7 @@ export default function OrderShow({ order, statuses, paymentStatuses, customerWh
 
             {order.status === 'awaiting_payment' && (
                 <div role="alert" className="mb-5 rounded-2xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-950">
-                    <strong>Not paid. Don’t send this order yet.</strong> The customer started paying online but Paystack hasn’t confirmed a payment. It becomes a New order automatically if they pay, and is cancelled after 24 hours if they don’t.
+                    <strong>Not paid. Don’t send this order yet.</strong> The customer started paying online but the payment provider hasn’t confirmed a payment. It becomes a New order automatically if they pay, and is cancelled after 24 hours if they don’t.
                 </div>
             )}
             {order.payment_status === 'unpaid' && order.status !== 'cancelled' && (receipts.some((r) => r.status === 'pending') || paymentReportedAt) && (
@@ -113,6 +151,7 @@ export default function OrderShow({ order, statuses, paymentStatuses, customerWh
                                         )}
                                         <span className="text-xs text-zinc-500">
                                             {i.quantity} × {i.unit_price}
+                                            {i.is_digital && <span className="ml-1.5 rounded bg-violet-100 px-1.5 py-0.5 text-[10px] font-semibold text-violet-800 uppercase">Digital</span>}
                                         </span>
                                     </span>
                                     <span className="shrink-0 text-sm font-semibold text-zinc-900">{i.line_total}</span>
@@ -126,13 +165,18 @@ export default function OrderShow({ order, statuses, paymentStatuses, customerWh
                                     <span className="text-emerald-700">{order.discount ? `−${order.discount}` : 'Applied'}</span>
                                 </Row>
                             )}
-                            <Row label={order.shipping_method || 'Delivery'}>{order.shipping_cost === 'To be confirmed' ? 'To be agreed' : order.shipping_cost}</Row>
+                            {order.fulfilment !== 'digital' && <Row label={order.shipping_method || 'Delivery'}>{order.shipping_cost === 'To be confirmed' ? 'To be agreed' : order.shipping_cost}</Row>}
                             <div className="mt-1 flex justify-between border-t border-zinc-100 pt-2.5 text-base font-semibold">
                                 <dt>Total</dt>
-                                <dd>{order.total}</dd>
+                                <dd className="text-right">
+                                    {order.total}
+                                    {order.total_in_store_currency && <span className="block text-xs font-normal text-zinc-500">Paid in {order.currency} · ≈ {order.total_in_store_currency}</span>}
+                                </dd>
                             </div>
                         </dl>
                     </Card>
+
+                    {downloads && <Downloads downloads={downloads} order={order} />}
                 </div>
 
                 <div className="space-y-6">
@@ -171,6 +215,20 @@ export default function OrderShow({ order, statuses, paymentStatuses, customerWh
                         )}
                     </Card>
 
+                    {order.fulfilment === 'digital' ? (
+                        <Card title="Delivery">
+                            <p className="flex items-start gap-2 text-sm text-zinc-700">
+                                <Download size={16} className="mt-0.5 shrink-0" />
+                                <span>Digital download: nothing to ship. The customer gets their files on their order page and by email once the order is paid.</span>
+                            </p>
+                            {order.notes && (
+                                <div className="mt-4 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">
+                                    <span className="font-semibold">Note: </span>
+                                    {order.notes}
+                                </div>
+                            )}
+                        </Card>
+                    ) : (
                     <Card title={order.fulfilment === 'pickup' ? 'Pickup' : 'Delivery'}>
                         <p className="flex items-start gap-2 text-sm text-zinc-700">
                             {order.fulfilment === 'pickup' ? <MapPin size={16} className="mt-0.5 shrink-0" /> : <Truck size={16} className="mt-0.5 shrink-0" />}
@@ -188,6 +246,7 @@ export default function OrderShow({ order, statuses, paymentStatuses, customerWh
                             </div>
                         )}
                     </Card>
+                    )}
 
                     <Card title="Payment">
                         <dl>
@@ -210,9 +269,9 @@ export default function OrderShow({ order, statuses, paymentStatuses, customerWh
                                             </div>
                                             <p className="mt-1.5 font-mono break-all text-zinc-500">{p.reference}</p>
                                             <p className="mt-1 text-zinc-500">
-                                                {[p.at, p.channel, p.mode === 'test' ? 'TEST MODE' : null].filter(Boolean).join(' · ')}
+                                                {[p.provider, p.at, p.channel, p.mode === 'test' ? 'TEST MODE' : null].filter(Boolean).join(' · ')}
                                             </p>
-                                            {p.amount_paid && <p className="mt-1 font-medium text-red-700">Paystack reported {p.amount_paid}</p>}
+                                            {p.amount_paid && <p className="mt-1 font-medium text-red-700">{p.provider} reported {p.amount_paid}</p>}
                                             {p.message && <p className="mt-1 text-zinc-600">{p.message}</p>}
                                         </li>
                                     ))}

@@ -1,0 +1,76 @@
+{
+  "generator": "Built-in image_gen",
+  "purpose": "Fictional Kora Atelier fashion demo. AI-generated imagery, not photographs of real inventory.",
+  "productPrompts": [
+    {
+      "file": "products/ada-ankara-maxi-dress-1.webp",
+      "prompt": "Kora Atelier fictional fashion catalogue product photograph. Portrait composition, adult Black Nigerian woman wearing rust orange and indigo Ankara cotton maxi dress, puff sleeves cinched waist side pockets. Warm cream seamless studio background, soft diffused daylight, refined premium ecommerce photography, realistic materials, product fully visible with generous margins; for apparel show full length adult model and entire garment, for accessories show product alone. No text, branding, logos, watermark or collage. Save identifiable output for ada-ankara-maxi-dress."
+    },
+    {
+      "file": "products/zara-two-piece-co-ord-set-1.webp",
+      "prompt": "Kora Atelier fictional fashion catalogue product photograph. Portrait composition, adult Black Nigerian woman wearing sand linen boxy short sleeve button shirt and high rise wide leg trousers matching co-ord. Warm cream seamless studio background, soft diffused daylight, refined premium ecommerce photography, realistic materials, product fully visible with generous margins; for apparel show full length adult model and entire garment, for accessories show product alone. No text, branding, logos, watermark or collage. Save identifiable output for zara-two-piece-co-ord-set."
+    },
+    {
+      "file": "products/amara-satin-slip-dress-1.webp",
+      "prompt": "Kora Atelier fictional fashion catalogue product photograph. Portrait composition, adult Black Nigerian woman wearing champagne satin bias cut midi slip dress adjustable thin straps. Warm cream seamless studio background, soft diffused daylight, refined premium ecommerce photography, realistic materials, product fully visible with generous margins; for apparel show full length adult model and entire garment, for accessories show product alone. No text, branding, logos, watermark or collage. Save identifiable output for amara-satin-slip-dress."
+    },
+    {
+      "file": "products/kemi-pleated-midi-skirt-1.webp",
+      "prompt": "Kora Atelier fictional fashion catalogue product photograph. Portrait composition, adult Black Nigerian woman wearing mocha sunray pleated midi skirt and simple ivory top. Warm cream seamless studio background, soft diffused daylight, refined premium ecommerce photography, realistic materials, product fully visible with generous margins; for apparel show full length adult model and entire garment, for accessories show product alone. No text, branding, logos, watermark or collage. Save identifiable output for kemi-pleated-midi-skirt."
+    },
+    {
+      "file": "products/tunde-short-sleeve-kaftan-1.webp",
+      "prompt": "Kora Atelier fictional fashion catalogue product photograph. Portrait composition, adult Black Nigerian man wearing ivory short sleeve kaftan subtle neckline embroidery and matching tapered trousers. Warm cream seamless studio background, soft diffused daylight, refined premium ecommerce photography, realistic materials, product fully visible with generous margins; for apparel show full length adult model and entire garment, for accessories show product alone. No text, branding, logos, watermark or collage. Save identifiable output for tunde-short-sleeve-kaftan."
+    },
+    {
+      "file": "products/oxford-cotton-shirt-1.webp",
+      "prompt": "Kora Atelier fictional fashion catalogue product photograph. Portrait composition, adult Black Nigerian man wearing crisp white slim fit button down Oxford shirt and dark trousers. Warm cream seamless studio background, soft diffused daylight, refined premium ecommerce photography, realistic materials, product fully visible with generous margins; for apparel show full length adult model and entire garment, for accessories show product alone. No text, branding, logos, watermark or collage. Save identifiable output for oxford-cotton-shirt."
+    },
+    {
+      "file": "products/tailored-chino-trousers-1.webp",
+      "prompt": "Kora Atelier fictional fashion catalogue product photograph. Portrait composition, adult Black Nigerian man wearing khaki slim tapered chino trousers and ivory shirt, trouser detail clearly visible. Warm cream seamless studio background, soft diffused daylight, refined premium ecommerce photography, realistic materials, product fully visible with generous margins; for apparel show full length adult model and entire garment, for accessories show product alone. No text, branding, logos, watermark or collage. Save identifiable output for tailored-chino-trousers."
+    },
+    {
+      "file": "products/denim-trucker-jacket-1.webp",
+      "prompt": "Kora Atelier fictional fashion catalogue product photograph. Portrait composition, adult Black Nigerian man wearing mid wash blue denim trucker jacket, button front chest flap pockets. Warm cream seamless studio background, soft diffused daylight, refined premium ecommerce photography, realistic materials, product fully visible with generous margins; for apparel show full length adult model and entire garment, for accessories show product alone. No text, branding, logos, watermark or collage. Save identifiable output for denim-trucker-jacket."
+    },
+    {
+      "file": "products/aria-white-leather-sneakers-1.webp",
+      "prompt": "Kora Atelier fictional fashion catalogue product photograph. Portrait composition, pair of minimal unbranded white leather lace up sneakers rubber cup soles. Warm cream seamless studio background, soft diffused daylight, refined premium ecommerce photography, realistic materials, product fully visible with generous margins; for apparel show full length adult model and entire garment, for accessories show product alone. No text, branding, logos, watermark or collage. Save identifiable output for aria-white-leather-sneakers."
+    },
+    {
+      "file": "products/naomi-block-heel-sandals-1.webp",
+      "prompt": "Kora Atelier fictional fashion catalogue product photograph. Portrait composition, pair of nude strappy buckle sandals with 7cm block heels. Warm cream seamless studio background, soft diffused daylight, refined premium ecommerce photography, realistic materials, product fully visible with generous margins; for apparel show full length adult model and entire garment, for accessories show product alone. No text, branding, logos, watermark or collage. Save identifiable output for naomi-block-heel-sandals."
+    },
+    {
+      "file": "products/suede-penny-loafers-1.webp",
+      "prompt": "Kora Atelier fictional fashion catalogue product photograph. Portrait composition, pair of tan suede penny loafers stitched soles. Warm cream seamless studio background, soft diffused daylight, refined premium ecommerce photography, realistic materials, product fully visible with generous margins; for apparel show full length adult model and entire garment, for accessories show product alone. No text, branding, logos, watermark or collage. Save identifiable output for suede-penny-loafers."
+    },
+    {
+      "file": "products/lola-leather-tote-bag-1.webp",
+      "prompt": "Kora Atelier fictional fashion catalogue product photograph. Portrait composition, cognac brown structured leather tote bag two handles magnetic closure. Warm cream seamless studio background, soft diffused daylight, refined premium ecommerce photography, realistic materials, product fully visible with generous margins; for apparel show full length adult model and entire garment, for accessories show product alone. No text, branding, logos, watermark or collage. Save identifiable output for lola-leather-tote-bag."
+    },
+    {
+      "file": "products/woven-raffia-clutch-1.webp",
+      "prompt": "Kora Atelier fictional fashion catalogue product photograph. Portrait composition, natural handwoven raffia clutch with gold clasp. Warm cream seamless studio background, soft diffused daylight, refined premium ecommerce photography, realistic materials, product fully visible with generous margins; for apparel show full length adult model and entire garment, for accessories show product alone. No text, branding, logos, watermark or collage. Save identifiable output for woven-raffia-clutch."
+    },
+    {
+      "file": "products/gold-layered-necklace-set-1.webp",
+      "prompt": "Kora Atelier fictional fashion catalogue product photograph. Portrait composition, three delicate gold necklaces arranged together in graduated layers on cream bust, lengths 40 45 50 cm. Warm cream seamless studio background, soft diffused daylight, refined premium ecommerce photography, realistic materials, product fully visible with generous margins; for apparel show full length adult model and entire garment, for accessories show product alone. No text, branding, logos, watermark or collage. Save identifiable output for gold-layered-necklace-set."
+    },
+    {
+      "file": "products/cat-eye-sunglasses-1.webp",
+      "prompt": "Kora Atelier fictional fashion catalogue product photograph. Portrait composition, black acetate cat eye sunglasses dark lenses beside protective cream case. Warm cream seamless studio background, soft diffused daylight, refined premium ecommerce photography, realistic materials, product fully visible with generous margins; for apparel show full length adult model and entire garment, for accessories show product alone. No text, branding, logos, watermark or collage. Save identifiable output for cat-eye-sunglasses."
+    },
+    {
+      "file": "products/adire-silk-scarf-1.webp",
+      "prompt": "Kora Atelier fictional fashion catalogue product photograph. Portrait composition, indigo blue and white adire patterned silk scarf artfully draped on limestone pedestal. Warm cream seamless studio background, soft diffused daylight, refined premium ecommerce photography, realistic materials, product fully visible with generous margins; for apparel show full length adult model and entire garment, for accessories show product alone. No text, branding, logos, watermark or collage. Save identifiable output for adire-silk-scarf."
+    }
+  ],
+  "campaignDirection": "Lagos-inspired fashion editorial, warm limestone courtyard, rust-orange and indigo Ankara, ivory kaftans, soft afternoon light. Desktop subjects right with blank wall left; mobile subjects lower with blank wall above. No lettering or logos.",
+  "reuse": {
+    "categories": "Corresponding catalogue product photographs",
+    "banners/og-image.webp": "banners/hero.webp",
+    "banners/promo.webp": "slides/women-desktop.webp"
+  }
+}

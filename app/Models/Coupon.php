@@ -149,8 +149,8 @@ class Coupon extends Model
         if ($amount > 0) {
             $parts[] = match ($this->discount_type) {
                 'percent' => rtrim(rtrim(number_format($amount, 2, '.', ''), '0'), '.').'% off',
-                'fixed_product' => Money::format($amount, $settings).' off each item',
-                default => Money::format($amount, $settings).' off',
+                'fixed_product' => Money::amount($amount).' off each item',
+                default => Money::amount($amount).' off',
             };
         }
         if ($this->free_shipping) {

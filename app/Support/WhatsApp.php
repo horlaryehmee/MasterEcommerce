@@ -92,7 +92,7 @@ class WhatsApp
 
         return self::fill($settings->whatsapp_product_message ?: BusinessSetting::DEFAULT_PRODUCT_MESSAGE, [
             '{product_name}' => $product->name,
-            '{product_price}' => Money::format($product->price, $settings),
+            '{product_price}' => Money::price($product->price),
             '{product_url}' => $product->url(),
         ], $settings);
     }
@@ -108,7 +108,7 @@ class WhatsApp
     public static function orderMessage(Order $order, ?BusinessSetting $settings = null): string
     {
         $settings ??= BusinessSetting::current();
-        $money = fn ($amount) => Money::format($amount, $settings);
+        $money = fn ($amount) => $order->money($amount);
 
         $lines = ["Hello {$settings->business_name}, I just placed order #{$order->number} on your website.", ''];
         foreach ($order->items as $item) {

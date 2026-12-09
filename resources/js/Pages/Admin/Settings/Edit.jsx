@@ -321,7 +321,7 @@ function Branding({ s, fonts, cardStyles, cardShapes, cardCorners, sampleProduct
     );
 }
 
-function Currency({ s, presets, pricePreview }) {
+function Currency({ s, presets, pricePreview, mc }) {
     const form = useForm({
         currency_code: s.currency_code,
         currency_symbol: s.currency_symbol ?? '',
@@ -349,6 +349,7 @@ function Currency({ s, presets, pricePreview }) {
     })();
 
     return (
+        <>
         <form
             onSubmit={(e) => {
                 e.preventDefault();
@@ -381,6 +382,279 @@ function Currency({ s, presets, pricePreview }) {
                     </div>
                 </div>
                 <SaveBar form={form} />
+            </Card>
+        </form>
+        {mc && <MultiCurrency key={`${mc.enabled}-${mc.mode}-${mc.auto_rate}`} mc={mc} />}
+        </>
+    );
+}
+
+const CURRENCY_NAMES = { USD: 'US dollars', NGN: 'naira' };
+
+/** "₦1,367.46" / "$18.29" for the admin previews. */
+function showMoney(value, symbol, decimals = 2) {
+    if (value === null || value === undefined || Number.isNaN(value)) return '—';
+    return symbol + Number(value).toLocaleString('en-US', { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
+}
+
+/** Mirrors App\Support\Currency::price(): convert, add the buffer, round up as chosen. */
+function convertPreview(base, { storeIsUsd, rate, markup, rounding, decimals }) {
+    if (!rate || !(base > 0)) return null;
+    const exact = Math.round((storeIsUsd ? base * rate : base / rate) * (1 + markup / 100) * 10 ** decimals) / 10 ** decimals;
+    const value = Number(exact.toFixed(6));
+    if (rounding === 'whole') return Math.ceil(value);
+    if (rounding === '99') return decimals >= 2 ? Math.floor(value) + 0.99 : Math.ceil(value);
+    return exact;
+}
+
+function Choice({ on, onClick, title, children, badge }) {
+    return (
+        <button type="button" role="radio" aria-checked={on} onClick={onClick} className={`rounded-xl border-2 p-3 text-left transition ${on ? 'border-zinc-900 bg-zinc-50' : 'border-zinc-200 bg-white hover:border-zinc-300'}`}>
+            <span className="flex items-center gap-2 text-sm font-semibold text-zinc-900">
+                <span className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-full border-2 ${on ? 'border-zinc-900' : 'border-zinc-300'}`}>{on && <span className="h-2 w-2 rounded-full bg-zinc-900" />}</span>
+                {title}
+                {badge && <span className="ml-auto rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold tracking-wide text-emerald-800 uppercase">{badge}</span>}
+            </span>
+            <span className="mt-1 block pl-6 text-xs leading-snug text-zinc-600">{children}</span>
+        </button>
+    );
+}
+
+function Step({ n, title, children }) {
+    return (
+        <section className="space-y-3">
+            <h3 className="flex items-center gap-2.5 text-sm font-semibold text-zinc-900">
+                <span className="flex h-6 w-6 items-center justify-center rounded-full bg-zinc-900 text-xs font-bold text-white">{n}</span>
+                {title}
+            </h3>
+            <div className="sm:pl-8">{children}</div>
+        </section>
+    );
+}
+
+/** Second currency (USD next to NGN): rate, rounding, what visitors see first, and payments. */
+function MultiCurrency({ mc }) {
+    const form = useForm({
+        multi_currency_enabled: mc.enabled,
+        currency_rate_mode: mc.mode,
+        currency_fixed_rate: mc.fixed_rate ?? '',
+        currency_markup: mc.markup ?? 0,
+        currency_rounding: mc.rounding,
+        currency_default: mc.default,
+        paystack_second_currency: mc.gateways.paystack.accepts,
+        flutterwave_second_currency: mc.gateways.flutterwave.accepts,
+    });
+    const [busy, setBusy] = useState(false);
+    const d = form.data;
+    const auto = d.currency_rate_mode === 'auto';
+    const secondName = CURRENCY_NAMES[mc.second] ?? mc.second;
+    const storeIsUsd = mc.base === 'USD';
+    const rate = auto ? mc.auto_rate : Number(d.currency_fixed_rate) || null;
+    const markup = auto ? Math.min(50, Math.max(0, Number(d.currency_markup) || 0)) : 0;
+    const effective = rate ? (storeIsUsd ? rate * (1 + markup / 100) : rate / (1 + markup / 100)) : null;
+    const preview = (rounding) => convertPreview(mc.sample.price, { storeIsUsd, rate, markup, rounding, decimals: mc.second_decimals });
+    const baseDecimals = storeIsUsd ? 2 : 0;
+    const accepting = ['paystack', 'flutterwave'].filter((id) => mc.gateways[id].enabled && mc.gateways[id].ready && d[`${id}_second_currency`]);
+    const refresh = (force = false) => router.post('/admin/settings/currency/rate', { force }, { preserveScroll: true, onStart: () => setBusy(true), onFinish: () => setBusy(false) });
+
+    return (
+        <form
+            onSubmit={(e) => {
+                e.preventDefault();
+                form.put('/admin/settings/multi-currency', { preserveScroll: true });
+            }}
+            className="mt-6"
+        >
+            <Card title={`Sell in ${secondName} too`} description={`Shoppers can switch between ${mc.base_symbol} ${mc.base} and ${mc.second_symbol} ${mc.second}. You keep setting prices in ${mc.base}; ${mc.second} prices are worked out for you.`}>
+                <div className="space-y-7">
+                    <Toggle
+                        label={`Show prices in ${mc.second} as well`}
+                        description={`Adds a ${mc.base_symbol} / ${mc.second_symbol} switcher to your website header. Cart, coupons, delivery fees and payment all follow the shopper’s choice.`}
+                        checked={d.multi_currency_enabled}
+                        onChange={(v) => form.setData('multi_currency_enabled', v)}
+                    />
+
+                    {d.multi_currency_enabled && (
+                        <>
+                            {mc.enabled && (
+                                <p className={`rounded-xl px-4 py-3 text-sm ${mc.available ? 'bg-emerald-50 text-emerald-900' : 'bg-amber-50 text-amber-900'}`}>
+                                    {mc.available ? (
+                                        <>
+                                            <strong>Live on your website.</strong> Shoppers can switch between {mc.base} and {mc.second}.
+                                        </>
+                                    ) : !mc.rate_in_use ? (
+                                        <>
+                                            <strong>Not shown to shoppers yet:</strong> there’s no exchange rate. Press “Update now” below, or use a fixed rate.
+                                        </>
+                                    ) : (
+                                        <>
+                                            <strong>Not shown to shoppers yet:</strong> no online payment accepts {mc.second}. Switch one on in step 4, so {mc.second} shoppers can pay.
+                                        </>
+                                    )}
+                                </p>
+                            )}
+
+                            <Step n={1} title="Exchange rate">
+                                <div role="radiogroup" aria-label="Exchange rate" className="grid gap-2 sm:grid-cols-2">
+                                    <Choice on={auto} onClick={() => form.setData('currency_rate_mode', 'auto')} title="Automatic" badge="Recommended">
+                                        Today’s market rate, updated a few times a day. Add a buffer if you like.
+                                    </Choice>
+                                    <Choice on={!auto} onClick={() => form.setData('currency_rate_mode', 'fixed')} title="Fixed (I set it)">
+                                        Your own rate, used exactly as typed until you change it.
+                                    </Choice>
+                                </div>
+
+                                {auto ? (
+                                    <div className="mt-3 space-y-4 rounded-xl bg-zinc-50 p-4">
+                                        <div className="flex flex-wrap items-end justify-between gap-3">
+                                            <div>
+                                                <p className="text-xs font-medium text-zinc-500">Today’s market rate</p>
+                                                <p className="text-2xl font-bold tracking-tight text-zinc-900 tabular-nums">{mc.auto_rate ? `1 USD = ${showMoney(mc.auto_rate, mc.quote_symbol)}` : 'Not fetched yet'}</p>
+                                                {mc.auto_rate_at && (
+                                                    <p className="mt-0.5 text-xs text-zinc-500">
+                                                        Updated {mc.auto_rate_at} · {mc.auto_rate_source}
+                                                    </p>
+                                                )}
+                                            </div>
+                                            <Button type="button" variant="secondary" loading={busy} onClick={() => refresh(false)}>
+                                                Update now
+                                            </Button>
+                                        </div>
+                                        {mc.stale && <p className="rounded-lg bg-amber-100 px-3 py-2 text-sm text-amber-900">The rate hasn’t updated for over 3 days, so it may be out of date. It’s still being used. Press “Update now”, or check your server’s scheduler (cron) is running.</p>}
+                                        {mc.problem && (
+                                            <div className="rounded-lg bg-amber-100 px-3 py-2 text-sm text-amber-900">
+                                                <p>{mc.problem}</p>
+                                                {mc.problem.includes('applied automatically') && (
+                                                    <button type="button" onClick={() => refresh(true)} className="mt-1.5 font-semibold underline underline-offset-2">
+                                                        It’s right: use this rate
+                                                    </button>
+                                                )}
+                                            </div>
+                                        )}
+                                        <div className="grid gap-4 sm:grid-cols-2">
+                                            <div>
+                                                <TextInput label="Buffer" type="number" inputMode="decimal" min="0" max="50" step="0.5" help={`Charge this much more in ${mc.second} to cover card fees or the gap with the rate your bank gives you. 0 = none.`} {...bind(form, 'currency_markup')} />
+                                            </div>
+                                            <div className="rounded-xl border border-zinc-200 bg-white p-3">
+                                                <p className="text-xs font-medium text-zinc-500">Shoppers pay at</p>
+                                                <p className="text-lg font-semibold text-zinc-900 tabular-nums">{effective ? `1 USD = ${showMoney(effective, mc.quote_symbol)}` : '—'}</p>
+                                                {markup > 0 && <p className="text-xs text-zinc-500">Market rate with a {markup}% buffer.</p>}
+                                            </div>
+                                        </div>
+                                    </div>
+                                ) : (
+                                    <div className="mt-3 space-y-3 rounded-xl bg-zinc-50 p-4">
+                                        <div className="flex items-end gap-3">
+                                            <span className="pb-2.5 text-sm font-semibold whitespace-nowrap text-zinc-700">1 USD =</span>
+                                            <div className="min-w-0 flex-1">
+                                                <TextInput label={`Your rate (${mc.quote})`} type="number" inputMode="decimal" min="0" step="any" prefix={mc.quote_symbol} placeholder={mc.auto_rate ? String(Math.round(mc.auto_rate)) : '1500'} {...bind(form, 'currency_fixed_rate')} />
+                                            </div>
+                                        </div>
+                                        {mc.auto_rate && (
+                                            <p className="text-xs text-zinc-600">
+                                                Today’s market rate: <strong>{showMoney(mc.auto_rate, mc.quote_symbol)}</strong>.{' '}
+                                                <button type="button" className="font-semibold text-zinc-900 underline underline-offset-2" onClick={() => form.setData('currency_fixed_rate', String(Math.round(mc.auto_rate * 100) / 100))}>
+                                                    Use it
+                                                </button>
+                                            </p>
+                                        )}
+                                    </div>
+                                )}
+                            </Step>
+
+                            <Step n={2} title={`How ${mc.second} prices look`}>
+                                <p className="mb-2 text-xs text-zinc-500">
+                                    Example: <strong className="text-zinc-700">{mc.sample.name}</strong> at {showMoney(mc.sample.price, mc.base_symbol, baseDecimals)}. Prices are always rounded up, so you never earn less.
+                                </p>
+                                <div role="radiogroup" aria-label="Rounding" className="grid gap-2 sm:grid-cols-3">
+                                    {[
+                                        ['exact', 'Exact', 'To the cent.'],
+                                        ['whole', 'Whole amounts', 'Clean, round prices.'],
+                                        ['99', 'Ends in .99', 'Classic shop pricing.'],
+                                    ].map(([value, title, text]) => (
+                                        <Choice key={value} on={d.currency_rounding === value} onClick={() => form.setData('currency_rounding', value)} title={title}>
+                                            <span className="block text-base font-bold text-zinc-900 tabular-nums">{showMoney(preview(value), mc.second_symbol, value === 'whole' ? 0 : mc.second_decimals)}</span>
+                                            {text}
+                                        </Choice>
+                                    ))}
+                                </div>
+                                <p className="mt-2 text-xs text-zinc-500">Delivery fees and coupon amounts are converted exactly.</p>
+                            </Step>
+
+                            <Step n={3} title="What first-time visitors see">
+                                <div role="radiogroup" aria-label="Default currency" className="grid gap-2 sm:grid-cols-3">
+                                    <Choice on={d.currency_default === 'base'} onClick={() => form.setData('currency_default', 'base')} title={`${mc.base_symbol} ${mc.base}`}>
+                                        Your store currency.
+                                    </Choice>
+                                    <Choice on={d.currency_default === 'second'} onClick={() => form.setData('currency_default', 'second')} title={`${mc.second_symbol} ${mc.second}`}>
+                                        Good if most buyers are abroad.
+                                    </Choice>
+                                    <Choice on={d.currency_default === 'auto'} onClick={() => form.setData('currency_default', 'auto')} title="By country">
+                                        Visitors in your country see {mc.base}; everyone else sees {mc.second}.
+                                    </Choice>
+                                </div>
+                                {d.currency_default === 'auto' && (
+                                    <p className={`mt-2 rounded-lg px-3 py-2 text-xs ${mc.country ? 'bg-emerald-50 text-emerald-900' : 'bg-amber-50 text-amber-900'}`}>
+                                        {mc.country
+                                            ? `Country detection is working (you’re browsing from ${mc.country}).`
+                                            : `Your server doesn’t receive visitors’ countries yet, so everyone will see ${mc.base} until they switch. Putting your site behind Cloudflare (free) turns this on automatically.`}
+                                    </p>
+                                )}
+                                <p className="mt-2 text-xs text-zinc-500">Shoppers can always switch, and their choice is remembered.</p>
+                            </Step>
+
+                            <Step n={4} title={`Getting paid in ${mc.second}`}>
+                                <div className="space-y-3">
+                                    {!mc.shop_enabled && <p className="text-sm text-zinc-600">Your cart & checkout are off, so {mc.second} is for showing prices only.</p>}
+                                    {['paystack', 'flutterwave'].map((id) => {
+                                        const g = mc.gateways[id];
+                                        if (!g.enabled || !g.ready) {
+                                            return (
+                                                <div key={id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-dashed border-zinc-300 px-4 py-3 text-sm text-zinc-500">
+                                                    <span>
+                                                        <strong className="text-zinc-700">{g.name}</strong> isn’t set up yet.
+                                                    </span>
+                                                    <Link href="/admin/settings?tab=shop" className="font-medium text-zinc-900 underline underline-offset-2">
+                                                        Set up {g.name}
+                                                    </Link>
+                                                </div>
+                                            );
+                                        }
+                                        return (
+                                            <div key={id} className="space-y-3 rounded-xl border border-zinc-200 p-4">
+                                                <Toggle label={`Accept ${mc.second} with ${g.name}`} checked={d[`${id}_second_currency`]} onChange={(v) => form.setData(`${id}_second_currency`, v)} error={form.errors[`${id}_second_currency`]} />
+                                                {id === 'paystack' && mc.second === 'USD' && (
+                                                    <div className="rounded-lg border border-amber-300 bg-amber-50 px-3.5 py-3 text-sm text-amber-950">
+                                                        <p className="font-semibold">You need a USD domiciliary account first</p>
+                                                        <p className="mt-1">Paystack only pays out dollars into a USD (domiciliary) bank account. Before switching this on:</p>
+                                                        <ol className="mt-1.5 list-decimal space-y-0.5 pl-5">
+                                                            <li>Open a USD domiciliary account with your bank (if you don’t have one).</li>
+                                                            <li>In your Paystack dashboard, add it as your USD payout account and ask Paystack to turn on USD payments for your business.</li>
+                                                            <li>Wait for Paystack to confirm, then switch this on.</li>
+                                                        </ol>
+                                                        <p className="mt-1.5 text-xs">Until Paystack has approved USD, dollar payments will be declined.</p>
+                                                    </div>
+                                                )}
+                                                {id === 'flutterwave' && mc.second === 'USD' && (
+                                                    <p className="rounded-lg bg-zinc-50 px-3.5 py-2.5 text-sm text-zinc-700">
+                                                        Flutterwave can pay dollars into a USD (domiciliary) account, or convert them to naira. Check your settlement settings in your Flutterwave dashboard before switching this on.
+                                                    </p>
+                                                )}
+                                            </div>
+                                        );
+                                    })}
+                                    {mc.shop_enabled && accepting.length === 0 && (
+                                        <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">
+                                            Switch on at least one, or {mc.second} shoppers can’t pay. Until then, {mc.second} stays hidden from your website.
+                                        </p>
+                                    )}
+                                    <p className="text-xs text-zinc-500">Bank transfer, pay on delivery and WhatsApp orders stay in {mc.base}: shoppers using {mc.second} see online payment only, with a one-tap switch back to {mc.base}.</p>
+                                </div>
+                            </Step>
+                        </>
+                    )}
+                </div>
+                <SaveBar form={form} label="Save currency settings" />
             </Card>
         </form>
     );
@@ -426,7 +700,7 @@ function WhatsApp({ s, whatsappPreview }) {
     );
 }
 
-function Shop({ s, hasWhatsapp, mail, paystack }) {
+function Shop({ s, hasWhatsapp, mail, paystack, flutterwave }) {
     const form = useForm({
         shop_enabled: s.shop_enabled,
         pay_whatsapp_enabled: s.pay_whatsapp_enabled,
@@ -438,6 +712,13 @@ function Shop({ s, hasWhatsapp, mail, paystack }) {
         paystack_live_secret_key: '',
         paystack_test_public_key: paystack.keys.test.public ?? '',
         paystack_live_public_key: paystack.keys.live.public ?? '',
+        pay_flutterwave_enabled: s.pay_flutterwave_enabled,
+        flutterwave_mode: flutterwave.mode,
+        flutterwave_test_secret_key: '',
+        flutterwave_live_secret_key: '',
+        flutterwave_test_public_key: flutterwave.keys.test.public ?? '',
+        flutterwave_live_public_key: flutterwave.keys.live.public ?? '',
+        flutterwave_webhook_hash: '',
         bank_name: s.bank_name ?? '',
         bank_account_name: s.bank_account_name ?? '',
         bank_account_number: s.bank_account_number ?? '',
@@ -453,7 +734,7 @@ function Shop({ s, hasWhatsapp, mail, paystack }) {
         <form
             onSubmit={(e) => {
                 e.preventDefault();
-                form.put('/admin/settings/shop', { preserveScroll: true, onSuccess: () => form.setData((data) => ({ ...data, paystack_test_secret_key: '', paystack_live_secret_key: '' })) });
+                form.put('/admin/settings/shop', { preserveScroll: true, onSuccess: () => form.setData((data) => ({ ...data, paystack_test_secret_key: '', paystack_live_secret_key: '', flutterwave_test_secret_key: '', flutterwave_live_secret_key: '', flutterwave_webhook_hash: '' })) });
             }}
             className="space-y-6"
         >
@@ -508,7 +789,13 @@ function Shop({ s, hasWhatsapp, mail, paystack }) {
                         description="Customers pay by card, bank transfer or USSD on Paystack’s secure page. Orders are marked Paid automatically, only after this website has verified the payment with Paystack."
                         {...toggle('pay_paystack_enabled')}
                     />
-                    {d.pay_paystack_enabled && <PaystackKeys form={form} paystack={paystack} />}
+                    {d.pay_paystack_enabled && <GatewayKeys form={form} id="paystack" gw={paystack} />}
+                    <Toggle
+                        label="Pay online with Flutterwave"
+                        description="Customers pay by card, bank transfer, USSD or mobile money on Flutterwave’s secure page. Orders are marked Paid automatically, only after this website has verified the payment with Flutterwave."
+                        {...toggle('pay_flutterwave_enabled')}
+                    />
+                    {d.pay_flutterwave_enabled && <GatewayKeys form={form} id="flutterwave" gw={flutterwave} />}
                 </div>
             </Card>
 
@@ -544,9 +831,23 @@ function CopyField({ label, value, help }) {
     );
 }
 
+/** Where each gateway keeps its keys and webhook settings, for the help text. */
+const GATEWAY_HELP = {
+    paystack: {
+        keysAt: 'Paystack → Settings → API Keys & Webhooks',
+        modeSwitch: 'Paystack shows test and live keys separately: use the Test Mode / Live Mode switch at the top of its dashboard.',
+        webhook: 'In Paystack → Settings → API Keys & Webhooks, paste this as the Webhook URL, in both Test Mode and Live Mode. Payments are then confirmed even if the customer closes the page.',
+    },
+    flutterwave: {
+        keysAt: 'Flutterwave → Settings → API Keys',
+        modeSwitch: 'Flutterwave shows test and live keys separately: use the Test mode / Live mode switch in its dashboard.',
+        webhook: 'In Flutterwave → Settings → Webhooks, paste this as the URL, in both test and live mode, tick to receive charge events, and save the secret hash below as the “Secret hash”. Payments are then confirmed even if the customer closes the page.',
+    },
+};
+
 /** The secret and public key for one mode. The secret key is write-only: only a hint of the saved one is shown. */
-function PaystackModeKeys({ form, paystack, mode }) {
-    const saved = paystack.keys[mode];
+function GatewayModeKeys({ form, id, gw, mode }) {
+    const saved = gw.keys[mode];
     const live = mode === 'live';
     const Name = live ? 'Live' : 'Test';
     const envNote = (hint) => (
@@ -571,12 +872,12 @@ function PaystackModeKeys({ form, paystack, mode }) {
                     <TextInput
                         label={`${Name} secret key`}
                         type="password"
-                        placeholder={saved.hint ? `Saved: ${saved.hint}. Paste a new key to replace it` : `sk_${mode}_…`}
+                        placeholder={saved.hint ? `Saved: ${saved.hint}. Paste a new key to replace it` : `${saved.secret_prefix}…`}
                         autoComplete="new-password"
                         spellCheck={false}
                         maxLength={200}
-                        help={saved.hint ? `Saved and checked with Paystack (${saved.hint}). Never shown again.` : `Starts with sk_${mode}_. Checked with Paystack when you save. Keep it private.`}
-                        {...bind(form, `paystack_${mode}_secret_key`)}
+                        help={saved.hint ? `Saved and checked with ${gw.name} (${saved.hint}). Never shown again.` : `Starts with ${saved.secret_prefix}. Checked with ${gw.name} when you save. Keep it private.`}
+                        {...bind(form, `${id}_${mode}_secret_key`)}
                     />
                 )}
                 {saved.public_from_env ? (
@@ -587,12 +888,12 @@ function PaystackModeKeys({ form, paystack, mode }) {
                 ) : (
                     <TextInput
                         label={`${Name} public key`}
-                        placeholder={`pk_${mode}_…`}
+                        placeholder={`${saved.public_prefix}…`}
                         autoComplete="off"
                         spellCheck={false}
                         maxLength={200}
-                        help={`Starts with pk_${mode}_. Safe to share: it’s the key used on payment pages.`}
-                        {...bind(form, `paystack_${mode}_public_key`)}
+                        help={`Starts with ${saved.public_prefix}. Safe to share: it’s the key used on payment pages.`}
+                        {...bind(form, `${id}_${mode}_public_key`)}
                     />
                 )}
             </div>
@@ -600,21 +901,81 @@ function PaystackModeKeys({ form, paystack, mode }) {
     );
 }
 
-/** Paystack: test/live switch, a secret key for each mode, and the webhook address. */
-function PaystackKeys({ form, paystack }) {
-    const mode = form.data.paystack_mode;
+/** A random 40-character secret, made in the browser. */
+function randomSecret() {
+    const bytes = new Uint8Array(20);
+    crypto.getRandomValues(bytes);
+    return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+/** Flutterwave's webhook "Secret hash": write-only once saved, with a generator. */
+function WebhookHash({ form, gw }) {
+    if (gw.webhook_hash_from_env) {
+        return (
+            <div>
+                <span className="mb-1.5 block text-sm font-medium text-zinc-800">Webhook secret hash</span>
+                <p className="text-sm text-zinc-600">
+                    Set in the server’s <code>.env</code> file (FLUTTERWAVE_WEBHOOK_HASH).
+                </p>
+            </div>
+        );
+    }
+    const value = form.data.flutterwave_webhook_hash;
+    return (
+        <div>
+            <span className="mb-1.5 block text-sm font-medium text-zinc-800">Webhook secret hash</span>
+            <div className="flex gap-2">
+                <input
+                    className="input min-w-0 flex-1 font-mono text-xs"
+                    value={value}
+                    spellCheck={false}
+                    autoComplete="off"
+                    maxLength={100}
+                    placeholder={gw.webhook_hash_saved ? 'Saved. Type or generate a new one to replace it' : 'Press Generate, or type your own (16+ characters)'}
+                    onChange={(e) => form.setData('flutterwave_webhook_hash', e.target.value)}
+                />
+                <Button type="button" variant="secondary" onClick={() => form.setData('flutterwave_webhook_hash', randomSecret())}>
+                    Generate
+                </Button>
+                {value && (
+                    <Button type="button" variant="secondary" onClick={() => navigator.clipboard?.writeText(value)}>
+                        Copy
+                    </Button>
+                )}
+            </div>
+            {form.errors.flutterwave_webhook_hash ? (
+                <p className="mt-1.5 text-xs font-medium text-red-600">{form.errors.flutterwave_webhook_hash}</p>
+            ) : (
+                <p className="mt-1.5 text-xs text-zinc-500">
+                    {value
+                        ? 'Copy this into Flutterwave’s “Secret hash” box now: after saving it’s never shown again.'
+                        : gw.webhook_hash_saved
+                          ? 'A secret hash is saved. Flutterwave must send the same one, so only replace it if you change it there too.'
+                          : 'Flutterwave sends this with every webhook so this website knows the message is genuine.'}
+                </p>
+            )}
+        </div>
+    );
+}
+
+/** An online gateway: test/live switch, keys for each mode, and the webhook address. */
+function GatewayKeys({ form, id, gw }) {
+    const mode = form.data[`${id}_mode`];
     const live = mode === 'live';
+    const help = GATEWAY_HELP[id];
     const options = [
-        ['test', 'Test mode', 'No real money. Use Paystack’s test cards.'],
+        ['test', 'Test mode', `No real money. Use ${gw.name}’s test cards.`],
         ['live', 'Live mode', 'Customers are charged real money.'],
     ];
     return (
         <div className="space-y-4 rounded-xl bg-zinc-50 p-4">
-            {!paystack.currency_supported && (
-                <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">Paystack can’t charge in {paystack.currency}. Change your currency (Currency tab) to NGN, GHS, ZAR, KES, USD, XOF, EGP or RWF.</p>
+            {!gw.currency_supported && (
+                <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">
+                    {gw.name} can’t charge in {gw.currency}. Change your currency (Currency tab) to one of: {gw.currencies.join(', ')}.
+                </p>
             )}
 
-            <div role="radiogroup" aria-label="Paystack mode" className="grid grid-cols-2 gap-2">
+            <div role="radiogroup" aria-label={`${gw.name} mode`} className="grid grid-cols-2 gap-2">
                 {options.map(([value, title, text]) => {
                     const on = mode === value;
                     return (
@@ -623,8 +984,8 @@ function PaystackKeys({ form, paystack }) {
                             type="button"
                             role="radio"
                             aria-checked={on}
-                            disabled={paystack.mode_from_env}
-                            onClick={() => form.setData('paystack_mode', value)}
+                            disabled={gw.mode_from_env}
+                            onClick={() => form.setData(`${id}_mode`, value)}
                             className={`rounded-xl border-2 p-3 text-left transition disabled:cursor-not-allowed disabled:opacity-60 ${on ? (value === 'live' ? 'border-emerald-600 bg-emerald-50' : 'border-amber-500 bg-amber-50') : 'border-zinc-200 bg-white hover:border-zinc-300'}`}
                         >
                             <span className="flex items-center gap-2 text-sm font-semibold text-zinc-900">
@@ -636,20 +997,23 @@ function PaystackKeys({ form, paystack }) {
                     );
                 })}
             </div>
-            {paystack.mode_from_env && <p className="text-xs text-zinc-500">The mode is set in the server’s .env file (PAYSTACK_MODE).</p>}
-            {form.errors.paystack_mode && <p className="text-xs font-medium text-red-600">{form.errors.paystack_mode}</p>}
+            {gw.mode_from_env && <p className="text-xs text-zinc-500">The mode is set in the server’s .env file ({id.toUpperCase()}_MODE).</p>}
+            {form.errors[`${id}_mode`] && <p className="text-xs font-medium text-red-600">{form.errors[`${id}_mode`]}</p>}
 
             <p className={`rounded-lg px-3 py-2 text-sm ${live ? 'bg-emerald-50 text-emerald-800' : 'bg-amber-100 text-amber-900'}`}>
                 {live
-                    ? 'Live mode: payments are real. Make sure the webhook below is also added in Paystack’s Live Mode settings.'
+                    ? `Live mode: payments are real. Make sure the webhook below is also added in ${gw.name}’s live mode settings.`
                     : 'Test mode: nothing is really charged, and a warning shows on every admin page. Switch to Live mode when you’re ready to take real payments.'}
             </p>
 
             {/* Only the selected mode's keys are shown; the other mode's keys stay saved. */}
-            <PaystackModeKeys key={mode} form={form} paystack={paystack} mode={mode} />
+            <GatewayModeKeys key={mode} form={form} id={id} gw={gw} mode={mode} />
 
-            <CopyField label="Webhook URL" value={paystack.webhook_url} help="In Paystack → Settings → API Keys & Webhooks, paste this as the Webhook URL, in both Test Mode and Live Mode. Payments are then confirmed even if the customer closes the page." />
-            <p className="text-xs text-zinc-500">Copy your keys from Paystack → Settings → API Keys & Webhooks. Paystack shows test and live keys separately: use the Test Mode / Live Mode switch at the top of its dashboard.</p>
+            <CopyField label="Webhook URL" value={gw.webhook_url} help={help.webhook} />
+            {id === 'flutterwave' && <WebhookHash form={form} gw={gw} />}
+            <p className="text-xs text-zinc-500">
+                Copy your keys from {help.keysAt}. {help.modeSwitch}
+            </p>
         </div>
     );
 }
@@ -1278,15 +1642,15 @@ function Launch({ s, launch }) {
     );
 }
 
-export default function SettingsEdit({ tab, tabChosen, settings, paystack, socials, countries, shipTo, shippingZones, hasWhatsapp, titleSeparators, timezones, redirects, appIsProduction, mail, mailers, mailEncryptions, serverMailer, adminEmail, fonts, cardStyles, cardShapes, cardCorners, sampleProduct, currencyPresets, pricePreview, whatsappPreview, launch }) {
+export default function SettingsEdit({ tab, tabChosen, settings, paystack, flutterwave, multiCurrency, socials, countries, shipTo, shippingZones, hasWhatsapp, titleSeparators, timezones, redirects, appIsProduction, mail, mailers, mailEncryptions, serverMailer, adminEmail, fonts, cardStyles, cardShapes, cardCorners, sampleProduct, currencyPresets, pricePreview, whatsappPreview, launch }) {
     const choose = (key) => router.get('/admin/settings', { tab: key }, { preserveScroll: true, preserveState: false, replace: true });
 
     const panels = {
         business: <Business s={settings} />,
         branding: <Branding s={settings} fonts={fonts} cardStyles={cardStyles} cardShapes={cardShapes} cardCorners={cardCorners} sampleProduct={sampleProduct} />,
-        currency: <Currency s={settings} presets={currencyPresets} pricePreview={pricePreview} />,
+        currency: <Currency s={settings} presets={currencyPresets} pricePreview={pricePreview} mc={multiCurrency} />,
         whatsapp: <WhatsApp s={settings} whatsappPreview={whatsappPreview} />,
-        shop: <Shop s={settings} hasWhatsapp={hasWhatsapp} mail={mail} paystack={paystack} />,
+        shop: <Shop s={settings} hasWhatsapp={hasWhatsapp} mail={mail} paystack={paystack} flutterwave={flutterwave} />,
         email: <Email s={settings} mail={mail} mailers={mailers} encryptions={mailEncryptions} serverMailer={serverMailer} adminEmail={adminEmail} />,
         shipping: <Shipping s={settings} countries={countries} shipTo={shipTo} zones={shippingZones} />,
         social: <Social socials={socials} />,

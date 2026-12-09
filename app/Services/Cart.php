@@ -220,6 +220,7 @@ class Cart
 
         $lines = collect();
         $kept = [];
+        $clamped = false;
         foreach ($raw as $key => $quantity) {
             [$productId, $variantId] = $parsed[(string) $key];
             $product = $products->get($productId);
@@ -230,8 +231,14 @@ class Cart
             if (! $valid) {
                 continue;
             }
+            // One copy of a download is all anyone needs.
+            if ($product->isDigital() && $quantity > 1) {
+                $quantity = 1;
+                $clamped = true;
+            }
             $kept[$key] = $quantity;
-            $unit = (float) ($variant ? $variant->price : $product->price);
+            // In the shopper's currency (converted from the store price; identity in the store currency).
+            $unit = \App\Support\Currency::price($variant ? $variant->price : $product->price);
             $lines->push([
                 'key' => (string) $key,
                 'product' => $product,
@@ -243,7 +250,7 @@ class Cart
         }
 
         $this->pruned = count($raw) - count($kept);
-        if ($this->pruned > 0) {
+        if ($this->pruned > 0 || $clamped) {
             $this->session->put(self::KEY, $kept);
             $this->coupon = false;
         }
@@ -256,6 +263,23 @@ class Cart
         $this->lines();
 
         return $this->pruned;
+    }
+
+    public function hasDigital(): bool
+    {
+        return $this->lines()->contains(fn (array $l) => $l['product']->isDigital());
+    }
+
+    /** False when everything in the cart is a download: no address, no shipping. */
+    public function requiresShipping(): bool
+    {
+        return $this->lines()->contains(fn (array $l) => ! $l['product']->isDigital());
+    }
+
+    /** Items that are shipped (per-item shipping costs count only these). */
+    public function physicalCount(): int
+    {
+        return (int) $this->lines()->reject(fn (array $l) => $l['product']->isDigital())->sum('quantity');
     }
 
     public function subtotal(): float
@@ -277,6 +301,7 @@ class Cart
             'category' => $l['product']->category?->name,
             'unit_price' => Money::format($l['unit_price']),
             'quantity' => $l['quantity'],
+            'is_digital' => $l['product']->isDigital(),
             'line_total' => Money::format($l['line_total']),
             'availability' => $l['variant']->availability ?? $l['product']->availability,
             'availability_label' => Product::AVAILABILITY[$l['variant']->availability ?? $l['product']->availability] ?? null,
@@ -295,7 +320,8 @@ class Cart
         $subtotal = $this->total();
         $coupon = $items !== [] ? $this->coupon() : null;
         // Free-shipping hint for the store's own country (only looked up when the cart has items).
-        $threshold = $items !== [] ? (float) app(Shipping::class)->freeShippingThreshold($settings) : 0.0;
+        // (Nothing to ship, nothing to hint at.)
+        $threshold = $items !== [] && $this->requiresShipping() ? (float) app(Shipping::class)->freeShippingThreshold($settings) : 0.0;
 
         return [
             'count' => (int) array_sum(array_column($items, 'quantity')),

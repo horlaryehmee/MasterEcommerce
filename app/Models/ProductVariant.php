@@ -77,9 +77,10 @@ class ProductVariant extends Model
             'id' => $this->id,
             'values' => $this->values(),
             'label' => $this->label(),
-            'price' => (float) $this->price,
-            'price_label' => Money::format($this->price),
-            'compare_at_price' => $this->hasDiscount() ? Money::format($this->compare_at_price) : null,
+            // In the shopper's currency.
+            'price' => \App\Support\Currency::price($this->price),
+            'price_label' => Money::price($this->price),
+            'compare_at_price' => $this->hasDiscount() ? Money::price($this->compare_at_price) : null,
             'discount_percent' => $this->discountPercent(),
             'availability' => $this->availability,
             'availability_label' => Product::AVAILABILITY[$this->availability] ?? null,

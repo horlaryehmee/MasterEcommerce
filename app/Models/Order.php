@@ -35,6 +35,9 @@ class Order extends Model
         'delivery' => 'Pay on delivery',
         'bank_transfer' => 'Bank transfer',
         'paystack' => 'Pay online (Paystack)',
+        'flutterwave' => 'Pay online (Flutterwave)',
+        // Digital products costing nothing (free downloads, or a 100% coupon): no payment step.
+        'free' => 'Free order',
     ];
 
     public const PAYMENT_STATUSES = [
@@ -46,7 +49,12 @@ class Order extends Model
     public const FULFILMENT = [
         'delivery' => 'Delivery',
         'pickup' => 'Pickup',
+        // Only digital products: nothing to ship, downloads open once paid.
+        'digital' => 'Digital download',
     ];
+
+    /** Statuses a paid digital-only order skips: it's delivered the moment it's paid. */
+    protected const DIGITAL_AUTO_COMPLETE = ['awaiting_payment', 'pending', 'confirmed'];
 
     protected $guarded = ['id', 'created_at', 'updated_at'];
 
@@ -79,6 +87,11 @@ class Order extends Model
             if ($order->isDirty(['customer_phone', 'customer_email']) || ! $order->customer_key) {
                 $order->customer_key = self::customerKey($order->customer_phone, $order->customer_email);
             }
+            // Digital-only order just paid: the downloads are its delivery, so it's complete.
+            if ($order->isDigitalOnly() && $order->isDirty('payment_status') && $order->payment_status === 'paid'
+                && in_array($order->status, self::DIGITAL_AUTO_COMPLETE, true)) {
+                $order->status = 'completed';
+            }
         });
         // Short, sequential, human-friendly order numbers: #1001, #1002, ...
         static::created(function (Order $order) {
@@ -93,6 +106,10 @@ class Order extends Model
             };
             if ($settle) {
                 $order->receipts()->where('status', 'pending')->update($settle + ['reviewed_at' => now()]);
+            }
+            // Paid (by Paystack, a receipt, the admin…): open the digital downloads.
+            if ($order->wasChanged('payment_status') && $order->payment_status === 'paid') {
+                app(\App\Services\DigitalDelivery::class)->grant($order);
             }
         });
         // Receipt rows go with the order (database cascade); their private files go too.
@@ -138,15 +155,38 @@ class Order extends Model
         return $this->hasMany(OrderItem::class)->orderBy('id');
     }
 
+    public function downloads(): HasMany
+    {
+        return $this->hasMany(OrderDownload::class)->orderBy('id');
+    }
+
+    /** Only digital products: no address, no shipping. */
+    public function isDigitalOnly(): bool
+    {
+        return $this->fulfilment === 'digital';
+    }
+
+    /** Download links for the customer (empty until paid, or without digital products). */
+    public function downloadLinks(): array
+    {
+        return app(\App\Services\DigitalDelivery::class)->forCustomer($this->loadMissing('items'))->all();
+    }
+
     public function payments(): HasMany
     {
         return $this->hasMany(Payment::class)->latest('id');
     }
 
-    /** Paystack order still waiting for its online payment (and still payable). */
+    /** Paid through an online gateway (Paystack, Flutterwave). */
+    public function isOnlinePayment(): bool
+    {
+        return \App\Services\Payments::isOnline($this->payment_method);
+    }
+
+    /** Online-payment order still waiting for its payment (and still payable). */
     public function awaitsOnlinePayment(): bool
     {
-        return $this->payment_method === 'paystack' && $this->payment_status === 'unpaid' && $this->status !== 'cancelled';
+        return $this->isOnlinePayment() && $this->payment_status === 'unpaid' && $this->status !== 'cancelled';
     }
 
     /**
@@ -155,7 +195,7 @@ class Order extends Model
      */
     public function onlinePaymentState(): ?string
     {
-        if ($this->payment_method !== 'paystack') {
+        if (! $this->isOnlinePayment()) {
             return null;
         }
         if ($this->payment_status === 'paid') {
@@ -247,6 +287,9 @@ class Order extends Model
      */
     public function addressLine(): string
     {
+        if ($this->isDigitalOnly()) {
+            return '';
+        }
         $parts = $this->isPickup()
             ? [$this->address]
             : [$this->address, $this->city, $this->shipping_state, $this->postcode, Shipping::countryName($this->shipping_country)];
@@ -254,11 +297,38 @@ class Order extends Model
         return implode(', ', array_filter($parts));
     }
 
+    /** The order's currency (what the customer saw and paid in). */
+    public function currency(): string
+    {
+        return strtoupper((string) ($this->currency_code ?: \App\Support\Currency::base()));
+    }
+
+    /** An amount of this order, formatted in the order's own currency. */
+    public function money(int|float|string|null $amount): ?string
+    {
+        return Money::format($amount, null, $this->currency());
+    }
+
+    /** Paid in a currency other than the store's (e.g. USD in a naira shop). */
+    public function inForeignCurrency(): bool
+    {
+        return $this->currency() !== \App\Support\Currency::base();
+    }
+
+    /** An order amount in the store currency, at the rate the order was placed at. */
+    public function toBase(int|float|string|null $amount): float
+    {
+        return round((float) $amount * (float) ($this->exchange_rate ?: 1), 2);
+    }
+
     /** "Free", the fee, or "To be confirmed" when no shipping method was set up. */
     public function shippingCostLabel(): string
     {
         if ((float) $this->delivery_fee > 0) {
-            return Money::format($this->delivery_fee);
+            return $this->money($this->delivery_fee);
+        }
+        if ($this->isDigitalOnly()) {
+            return 'Not needed';
         }
 
         return $this->shipping_method ? 'Free' : 'To be confirmed';
@@ -298,23 +368,28 @@ class Order extends Model
             'country' => Shipping::countryName($this->shipping_country),
             'address_line' => $this->addressLine(),
             'notes' => $this->notes,
-            'subtotal' => Money::format($this->subtotal),
+            'currency' => $this->currency(),
+            'subtotal' => $this->money($this->subtotal),
             'coupon_code' => $this->coupon_code,
-            'discount' => $this->hasDiscount() ? Money::format($this->discount_total) : null,
-            'delivery_fee' => (float) $this->delivery_fee > 0 ? Money::format($this->delivery_fee) : null,
-            'total' => Money::format($this->total),
+            'discount' => $this->hasDiscount() ? $this->money($this->discount_total) : null,
+            'delivery_fee' => (float) $this->delivery_fee > 0 ? $this->money($this->delivery_fee) : null,
+            'total' => $this->money($this->total),
+            // Paid in another currency: what it's worth in the store currency (for the owner).
+            'total_in_store_currency' => $this->inForeignCurrency() ? Money::format($this->toBase($this->total), null, \App\Support\Currency::base()) : null,
             'item_count' => $this->itemCount(),
+            'has_digital' => $this->items->contains('is_digital', true),
             'created_at' => $this->created_at?->format('j M Y, g:i a'),
             'items' => $this->items->map(fn (OrderItem $i) => [
                 'id' => $i->id,
                 'name' => $i->product_name,
                 'variant' => $i->variant_label,
                 'sku' => $i->sku,
+                'is_digital' => $i->is_digital,
                 'url' => $i->product_slug ? route('products.show', $i->product_slug).($i->product_variant_id ? '?variant='.$i->product_variant_id : '') : null,
                 'image' => Media::url($i->image_path, 'sm'),
-                'unit_price' => Money::format($i->unit_price),
+                'unit_price' => $this->money($i->unit_price),
                 'quantity' => $i->quantity,
-                'line_total' => Money::format($i->line_total),
+                'line_total' => $this->money($i->line_total),
             ])->values(),
         ];
     }

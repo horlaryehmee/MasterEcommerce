@@ -37,6 +37,7 @@ class Fonts
         'Mulish' => ['sans', [400, 500, 600, 700, 800]],
         'Karla' => ['sans', [400, 500, 600, 700, 800]],
         'Lexend' => ['sans', [400, 500, 600, 700, 800]],
+        'Space Grotesk' => ['sans', [400, 500, 600, 700]],
         'Josefin Sans' => ['sans', [400, 500, 600, 700]],
         'Quicksand' => ['sans', [400, 500, 600, 700]],
         'Tenor Sans' => ['sans', [400]],

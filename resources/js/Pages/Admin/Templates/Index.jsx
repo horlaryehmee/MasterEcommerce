@@ -1,8 +1,8 @@
-import { useForm } from '@inertiajs/react';
-import { Check, Copy, ExternalLink, LayoutTemplate } from 'lucide-react';
+import { router, useForm, usePage } from '@inertiajs/react';
+import { Check, Copy, ExternalLink, LayoutTemplate, PackageOpen, Trash2 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useGoogleFont } from '@/Components/Admin/FontPicker';
-import { Badge, Button, Modal, PageHeader } from '@/Components/Admin/ui';
+import { Badge, Button, Card, ConfirmModal, Modal, PageHeader } from '@/Components/Admin/ui';
 import AdminLayout from '@/Layouts/AdminLayout';
 
 const FRAME_WIDTH = 1280;
@@ -134,7 +134,116 @@ function TemplateCard({ template, current, onUse }) {
     );
 }
 
-export default function TemplatesIndex({ templates, current, apply }) {
+/**
+ * Load a ready-made demo store (products, photos, homepage and matching
+ * template) to show how the site can look, or remove it before adding real
+ * products. Only available while the site has no products of its own.
+ */
+function DemoContent({ demo }) {
+    const { errors } = usePage().props;
+    const [loading, setLoading] = useState(null);
+    const [confirm, setConfirm] = useState(null); // { type: 'load', option } | { type: 'remove' }
+    const current = demo.options.find((o) => o.key === demo.current);
+
+    const run = () => {
+        const opts = { preserveScroll: true, onFinish: () => (setLoading(null), setConfirm(null)) };
+        if (confirm.type === 'remove') {
+            setLoading('remove');
+            router.delete('/admin/demo', opts);
+        } else {
+            setLoading(confirm.option.key);
+            router.post('/admin/demo', { niche: confirm.option.key }, opts);
+        }
+    };
+
+    return (
+        <Card
+            className="mt-8"
+            title="Demo content"
+            description="Fill the website with a sample store (products, photos, homepage and the matching template) to see how it can look. Remove it before adding your own products."
+        >
+            {demo.blocked ? (
+                <p className="rounded-xl bg-zinc-50 p-3.5 text-sm text-zinc-600">
+                    Demo content is switched off because this website already has its own content ({demo.blocked.replace(/\.$/, '')}). Your products and settings are never touched by demos.
+                </p>
+            ) : (
+                <>
+                    {errors.demo && <p className="mb-4 rounded-xl bg-red-50 p-3.5 text-sm text-red-700">{errors.demo}</p>}
+                    <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                        {demo.options.map((o) => {
+                            const on = o.key === demo.current;
+                            return (
+                                <div key={o.key} className={`flex flex-col rounded-xl border p-4 ${on ? 'border-zinc-900 ring-1 ring-zinc-900' : 'border-zinc-200'}`}>
+                                    <div className="flex items-start justify-between gap-2">
+                                        <span className="font-semibold text-zinc-900">{o.name}</span>
+                                        {on && <Badge color="green">Loaded</Badge>}
+                                    </div>
+                                    <span className="mt-1 text-sm text-zinc-600">{o.label.replace(/\s*\(.*\)$/, '')}</span>
+                                    <span className="mt-1 text-xs text-zinc-500">Template: {o.template}</span>
+                                    <span className="mt-auto pt-3">
+                                        {on ? (
+                                            <a href="/" target="_blank" rel="noopener noreferrer" className="inline-flex h-10 items-center gap-1.5 text-sm font-semibold text-zinc-800 hover:underline">
+                                                View website <ExternalLink size={14} />
+                                            </a>
+                                        ) : (
+                                            <Button type="button" variant="secondary" loading={loading === o.key} disabled={!!loading} onClick={() => setConfirm({ type: 'load', option: o })}>
+                                                <PackageOpen size={15} /> Load demo
+                                            </Button>
+                                        )}
+                                    </span>
+                                </div>
+                            );
+                        })}
+                    </div>
+                    {current && (
+                        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-zinc-100 pt-4">
+                            <p className="text-sm text-zinc-600">Ready to add your own products? Remove the demo first so customers never see sample items.</p>
+                            <Button type="button" variant="secondary" className="text-red-600" loading={loading === 'remove'} disabled={!!loading} onClick={() => setConfirm({ type: 'remove' })}>
+                                <Trash2 size={15} /> Remove demo content
+                            </Button>
+                        </div>
+                    )}
+                </>
+            )}
+
+            <ConfirmModal
+                open={confirm?.type === 'remove'}
+                onClose={() => setConfirm(null)}
+                onConfirm={run}
+                processing={loading === 'remove'}
+                title="Remove demo content?"
+                message="All demo products, categories, reviews, slides and their photos are deleted, the homepage goes back to its starting text, and the demo’s business name, logo and contact details are cleared. Your template and other settings stay."
+                confirmLabel="Remove demo"
+            />
+            <Modal
+                open={confirm?.type === 'load'}
+                onClose={() => !loading && setConfirm(null)}
+                title={confirm?.option ? `Load the ${confirm.option.name} demo?` : ''}
+                footer={
+                    <>
+                        <Button type="button" variant="secondary" disabled={!!loading} onClick={() => setConfirm(null)}>
+                            Cancel
+                        </Button>
+                        <Button type="button" loading={!!loading} onClick={run}>
+                            Load demo
+                        </Button>
+                    </>
+                }
+            >
+                {confirm?.option && (
+                    <div className="space-y-3">
+                        <p>
+                            Adds sample products, photos, reviews and homepage content, and switches the website to the {confirm.option.template} template. It takes up to a minute.
+                        </p>
+                        {current && <p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-800">The {current.name} demo that’s loaded now is removed first.</p>}
+                    </div>
+                )}
+            </Modal>
+        </Card>
+    );
+}
+
+export default function TemplatesIndex({ templates, current, apply, demo }) {
     const [choosing, setChoosing] = useState(() => templates.find((t) => t.key === apply && t.key !== current) || null);
     const form = useForm({ theme: '', with_style: true });
 
@@ -163,6 +272,8 @@ export default function TemplatesIndex({ templates, current, apply }) {
                 <LayoutTemplate size={17} className="mt-0.5 shrink-0" />
                 Preview links can be sent to anyone (a client or colleague). They show the template on this website without changing it.
             </p>
+
+            <DemoContent demo={demo} />
 
             <Modal
                 open={!!choosing}

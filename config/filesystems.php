@@ -38,6 +38,15 @@ return [
             'report' => false,
         ],
 
+        // Digital product files. Private: never served directly, only through
+        // a paid buyer's download link (App\Http\Controllers\Storefront\DownloadController).
+        'digital' => [
+            'driver' => 'local',
+            'root' => storage_path('app/private/digital'),
+            'throw' => false,
+            'report' => false,
+        ],
+
         // Uploaded images. Normally served through the public/storage symlink
         // (php artisan storage:link). On hosts that block symlinks, set
         // PUBLIC_DISK_ROOT to a "storage" folder inside the web root instead,

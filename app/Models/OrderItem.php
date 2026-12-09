@@ -16,7 +16,14 @@ class OrderItem extends Model
             'line_total' => 'decimal:2',
             'discount' => 'decimal:2',
             'quantity' => 'integer',
+            'is_digital' => 'boolean',
         ];
+    }
+
+    /** Download links for this line (digital products, once paid). */
+    public function downloads(): \Illuminate\Database\Eloquent\Relations\HasMany
+    {
+        return $this->hasMany(OrderDownload::class)->orderBy('id');
     }
 
     public function order(): BelongsTo
