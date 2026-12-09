@@ -1,13 +1,14 @@
 import { router, usePage } from '@inertiajs/react';
 import { Check, ChevronDown, Loader2 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
+import CurrencyFlag from './CurrencyFlag';
 
 function choose(code, setBusy) {
     router.post('/currency', { currency: code }, { preserveScroll: true, preserveState: false, onStart: () => setBusy(code), onFinish: () => setBusy(null) });
 }
 
 /**
- * Header pill: "₦ NGN ▾" with a small menu. Shown only when the shop offers a
+ * Header pill: flag + "NGN ▾" with a small menu. Shown only when the shop offers a
  * second currency (Admin → Settings → Currency).
  */
 export default function CurrencySwitcher({ className = '' }) {
@@ -39,9 +40,9 @@ export default function CurrencySwitcher({ className = '' }) {
                 aria-haspopup="listbox"
                 aria-expanded={open}
                 aria-label={`Currency: ${active.name}. Change currency`}
-                className="flex h-10 items-center gap-1 rounded-full px-2.5 text-sm font-semibold text-stone-700 transition hover:bg-stone-100 active:scale-95"
+                className="flex h-10 items-center gap-1.5 rounded-full px-2.5 text-sm font-semibold text-stone-700 transition hover:bg-stone-100 active:scale-95"
             >
-                {busy ? <Loader2 size={15} className="animate-spin" /> : <span className="text-base leading-none">{active.symbol}</span>}
+                {busy ? <Loader2 size={18} className="animate-spin" /> : <CurrencyFlag code={active.code} symbol={active.symbol} size={18} />}
                 <span className="hidden sm:inline">{active.code}</span>
                 <ChevronDown size={14} className={`transition ${open ? 'rotate-180' : ''}`} />
             </button>
@@ -62,9 +63,11 @@ export default function CurrencySwitcher({ className = '' }) {
                                 }}
                                 className={`flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm transition ${on ? 'bg-stone-100' : 'hover:bg-stone-50'}`}
                             >
-                                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white text-base font-semibold text-stone-800 ring-1 ring-stone-200">{o.symbol}</span>
+                                <CurrencyFlag code={o.code} symbol={o.symbol} size={28} />
                                 <span className="min-w-0 flex-1">
-                                    <span className="block font-semibold text-stone-900">{o.code}</span>
+                                    <span className="block font-semibold text-stone-900">
+                                        {o.code} <span className="font-normal text-stone-400">{o.symbol}</span>
+                                    </span>
                                     <span className="block text-xs text-stone-500">{o.name}</span>
                                 </span>
                                 {on && <Check size={16} className="text-stone-900" />}
@@ -98,7 +101,7 @@ export function CurrencyToggle() {
                             onClick={() => !on && choose(o.code, setBusy)}
                             className={`flex items-center justify-center gap-2 rounded-xl py-2.5 text-sm font-semibold transition active:scale-[0.98] ${on ? 'bg-white text-stone-900 shadow-sm' : 'text-stone-500'}`}
                         >
-                            {busy === o.code ? <Loader2 size={15} className="animate-spin" /> : <span className="text-base leading-none">{o.symbol}</span>}
+                            {busy === o.code ? <Loader2 size={18} className="animate-spin" /> : <CurrencyFlag code={o.code} symbol={o.symbol} size={18} />}
                             {o.code}
                         </button>
                     );

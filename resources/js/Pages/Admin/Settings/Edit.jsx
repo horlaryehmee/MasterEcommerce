@@ -625,11 +625,11 @@ function MultiCurrency({ mc }) {
                                                 <Toggle label={`Accept ${mc.second} with ${g.name}`} checked={d[`${id}_second_currency`]} onChange={(v) => form.setData(`${id}_second_currency`, v)} error={form.errors[`${id}_second_currency`]} />
                                                 {id === 'paystack' && mc.second === 'USD' && (
                                                     <div className="rounded-lg border border-amber-300 bg-amber-50 px-3.5 py-3 text-sm text-amber-950">
-                                                        <p className="font-semibold">You need a USD domiciliary account first</p>
-                                                        <p className="mt-1">Paystack only pays out dollars into a USD (domiciliary) bank account. Before switching this on:</p>
+                                                        <p className="font-semibold">Paystack only accepts a Zenith Bank USD domiciliary account</p>
+                                                        <p className="mt-1">Paystack pays out dollars only into a USD domiciliary account with <strong>Zenith Bank</strong>. Dollar accounts with other banks can’t be used. Before switching this on:</p>
                                                         <ol className="mt-1.5 list-decimal space-y-0.5 pl-5">
-                                                            <li>Open a USD domiciliary account with your bank (if you don’t have one).</li>
-                                                            <li>In your Paystack dashboard, add it as your USD payout account and ask Paystack to turn on USD payments for your business.</li>
+                                                            <li>Open a USD domiciliary account with Zenith Bank (if you don’t have one).</li>
+                                                            <li>In your Paystack dashboard, add that Zenith USD account as your USD payout account and ask Paystack to turn on USD payments for your business.</li>
                                                             <li>Wait for Paystack to confirm, then switch this on.</li>
                                                         </ol>
                                                         <p className="mt-1.5 text-xs">Until Paystack has approved USD, dollar payments will be declined.</p>

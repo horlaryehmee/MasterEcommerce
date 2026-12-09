@@ -165,6 +165,24 @@ class FlutterwaveTest extends TestCase
         $this->assertSame('failed', $order->payments()->first()->status);
     }
 
+    public function test_test_mode_accepts_flutterwaves_sandbox_checkout_host(): void
+    {
+        $this->fakeInitialize('https://ravemodal-dev.herokuapp.com/v3/hosted/pay/abc123');
+
+        $this->checkout()->assertRedirect('https://ravemodal-dev.herokuapp.com/v3/hosted/pay/abc123');
+    }
+
+    public function test_the_sandbox_host_is_refused_for_live_payments(): void
+    {
+        BusinessSetting::current()->update(['flutterwave_mode' => 'live', 'flutterwave_live_secret_key' => self::LIVE]);
+        $this->fakeInitialize('https://ravemodal-dev.herokuapp.com/v3/hosted/pay/abc123');
+
+        $this->checkout()->assertSessionHas('error');
+        $payment = Order::firstOrFail()->payments()->first();
+        $this->assertSame('failed', $payment->status);
+        $this->assertStringContainsString('ravemodal-dev.herokuapp.com', $payment->message);
+    }
+
     public function test_callback_verifies_with_flutterwave_before_marking_paid(): void
     {
         $this->fakeInitialize();

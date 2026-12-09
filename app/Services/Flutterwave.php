@@ -45,6 +45,9 @@ class Flutterwave
     /** Flutterwave's hosted checkout lives on flutterwave.com. We only ever redirect customers there. */
     protected const CHECKOUT_DOMAIN = 'flutterwave.com';
 
+    /** In test mode Flutterwave may host its sandbox checkout here instead; never accepted for live payments. */
+    protected const TEST_CHECKOUT_HOSTS = ['ravemodal-dev.herokuapp.com'];
+
     public function name(): string
     {
         return 'Flutterwave';
@@ -248,9 +251,12 @@ class Flutterwave
         }
 
         $url = (string) $response->json('data.link');
-        if (! $response->successful() || $response->json('status') !== 'success' || ! $this->isCheckoutUrl($url)) {
-            $payment->forceFill(['status' => 'failed', 'message' => Str::limit((string) $response->json('message', 'Could not start the payment.'), 250)])->save();
-            Log::warning('Flutterwave initialize failed', ['order' => $order->number, 'http' => $response->status(), 'message' => $response->json('message')]);
+        $started = $response->successful() && $response->json('status') === 'success';
+        if (! $started || ! $this->isCheckoutUrl($url, $payment->mode)) {
+            // Flutterwave said yes but sent a link we don't trust: record that, not its "Hosted Link" message.
+            $reason = $started ? 'Flutterwave returned a checkout link on an unexpected address ('.(parse_url($url, PHP_URL_HOST) ?: 'none').').' : (string) $response->json('message', 'Could not start the payment.');
+            $payment->forceFill(['status' => 'failed', 'message' => Str::limit($reason, 250)])->save();
+            Log::warning('Flutterwave initialize failed', ['order' => $order->number, 'mode' => $payment->mode, 'http' => $response->status(), 'message' => $response->json('message'), 'link_host' => parse_url($url, PHP_URL_HOST) ?: null]);
 
             throw new RuntimeException('We couldn’t start the payment just now. Please try again in a moment.');
         }
@@ -334,13 +340,17 @@ class Flutterwave
         return $hash !== null && is_string($header) && $header !== '' && hash_equals($hash, $header);
     }
 
-    protected function isCheckoutUrl(string $url): bool
+    protected function isCheckoutUrl(string $url, ?string $mode = null): bool
     {
         $parts = parse_url($url);
         $host = strtolower($parts['host'] ?? '');
+        if (($parts['scheme'] ?? '') !== 'https') {
+            return false;
+        }
 
-        return ($parts['scheme'] ?? '') === 'https'
-            && ($host === self::CHECKOUT_DOMAIN || str_ends_with($host, '.'.self::CHECKOUT_DOMAIN));
+        return $host === self::CHECKOUT_DOMAIN
+            || str_ends_with($host, '.'.self::CHECKOUT_DOMAIN)
+            || ($mode === 'test' && in_array($host, self::TEST_CHECKOUT_HOSTS, true));
     }
 
     protected function request(?string $mode = null): PendingRequest

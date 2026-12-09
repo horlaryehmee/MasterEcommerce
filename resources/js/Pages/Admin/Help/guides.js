@@ -130,7 +130,7 @@ export const SECTIONS = [
                     { t: '**Exchange rate:** choose **Automatic** (today’s market rate, updated a few times a day; add a **buffer** % to cover card fees) or **Fixed** to type your own rate.' },
                     { t: '**How USD prices look:** exact ($16.67), whole dollars ($17) or ending in .99 ($16.99). Prices are always rounded up.' },
                     { t: '**First-time visitors see:** naira, dollars, or **by country** (Nigerian visitors see naira, everyone else dollars; needs your site behind Cloudflare).' },
-                    { t: '**Getting paid in USD:** switch on **Accept USD** for Paystack and/or Flutterwave. For Paystack you must first add a **USD domiciliary account** in your Paystack dashboard and have Paystack enable USD, or dollar payments are declined.' },
+                    { t: '**Getting paid in USD:** switch on **Accept USD** for Paystack and/or Flutterwave. Paystack only accepts a **Zenith Bank USD domiciliary account**: open one with Zenith Bank, add it in your Paystack dashboard and have Paystack enable USD, or dollar payments are declined. Dollar accounts with other banks can’t be used.' },
                 ],
                 tips: ['USD shoppers can only pay online (Paystack/Flutterwave). Bank transfer, pay on delivery and WhatsApp stay in naira, and the checkout offers a one-tap switch back.', 'Reports and revenue are always in naira: each USD order counts at the rate it was placed at.', 'If the automatic rate suddenly jumps by more than 20%, it isn’t applied until you confirm it, so a glitch can never re-price your shop.'],
             },
