@@ -9,27 +9,47 @@ use Illuminate\Support\Facades\Schema;
  * - review requests: email buyers a few days after their order is completed;
  * - abandoned checkouts: remember unfinished checkouts and remind the customer;
  * - unpaid order reminders: nudge online-payment orders that weren't paid.
+ *
+ * Safe to run again after a failed attempt: MySQL can't roll back table changes,
+ * so columns a failed run already added are skipped, and the two new tables
+ * (empty, as the feature never ran) are recreated.
  */
 return new class extends Migration
 {
     public function up(): void
     {
-        Schema::table('business_settings', function (Blueprint $table) {
-            $table->boolean('review_requests_enabled')->default(false);
-            $table->unsignedTinyInteger('review_request_days')->default(3);
-            $table->boolean('cart_recovery_enabled')->default(false);
-            // Optional code offered in the second (last) reminder.
-            $table->foreignId('cart_recovery_coupon_id')->nullable()->constrained('coupons')->nullOnDelete();
-            $table->boolean('payment_reminders_enabled')->default(false);
+        $missing = fn (string $table, string $column) => ! Schema::hasColumn($table, $column);
+
+        Schema::table('business_settings', function (Blueprint $table) use ($missing) {
+            if ($missing('business_settings', 'review_requests_enabled')) {
+                $table->boolean('review_requests_enabled')->default(false);
+            }
+            if ($missing('business_settings', 'review_request_days')) {
+                $table->unsignedTinyInteger('review_request_days')->default(3);
+            }
+            if ($missing('business_settings', 'cart_recovery_enabled')) {
+                $table->boolean('cart_recovery_enabled')->default(false);
+            }
+            if ($missing('business_settings', 'cart_recovery_coupon_id')) {
+                // Optional code offered in the second (last) reminder.
+                $table->foreignId('cart_recovery_coupon_id')->nullable()->constrained('coupons')->nullOnDelete();
+            }
+            if ($missing('business_settings', 'payment_reminders_enabled')) {
+                $table->boolean('payment_reminders_enabled')->default(false);
+            }
         });
 
-        Schema::table('orders', function (Blueprint $table) {
+        Schema::table('orders', function (Blueprint $table) use ($missing) {
             // Set when the order is marked Completed (review requests wait from here).
-            $table->timestamp('completed_at')->nullable();
-            $table->timestamp('review_requested_at')->nullable();
-            $table->timestamp('payment_reminded_at')->nullable();
+            foreach (['completed_at', 'review_requested_at', 'payment_reminded_at'] as $column) {
+                if ($missing('orders', $column)) {
+                    $table->timestamp($column)->nullable();
+                }
+            }
         });
 
+        Schema::dropIfExists('email_opt_outs');
+        Schema::dropIfExists('abandoned_checkouts');
         Schema::create('abandoned_checkouts', function (Blueprint $table) {
             $table->id();
             // Random, unguessable: the recovery link and the browser's own draft.
@@ -50,8 +70,9 @@ return new class extends Migration
             $table->timestamp('last_reminded_at')->nullable();
             $table->foreignId('order_id')->nullable()->constrained()->nullOnDelete();
             $table->timestamp('recovered_at')->nullable();
-            // When the customer last changed their details or cart.
-            $table->timestamp('active_at');
+            // When the customer last changed their details or cart. Needs a default:
+            // without one, MySQL 5.7 / MariaDB servers in strict mode refuse the table.
+            $table->timestamp('active_at')->useCurrent();
             $table->timestamps();
 
             $table->index(['status', 'active_at']);
