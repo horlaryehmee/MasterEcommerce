@@ -1,5 +1,6 @@
 import { Link } from '@inertiajs/react';
 import { ArrowRight } from 'lucide-react';
+import usePhoneHidden from '@/hooks/usePhoneHidden';
 import useTheme from '@/hooks/useTheme';
 import Reveal from './Reveal';
 
@@ -9,13 +10,14 @@ import Reveal from './Reveal';
  */
 export default function SectionHeading({ title, subtitle, link, linkLabel = 'View all', align }) {
     const theme = useTheme();
+    const hide = usePhoneHidden();
     const centered = (align || theme.headings) === 'center';
     return (
         <Reveal className={`mb-6 flex gap-4 sm:mb-10 ${centered ? 'flex-col items-center text-center' : 'items-end justify-between'}`}>
             <div className="max-w-2xl min-w-0">
                 {centered && <span className="mx-auto mb-3 block h-px w-10 bg-accent" aria-hidden />}
                 <h2 className="text-[1.6rem] leading-tight font-bold tracking-tight text-balance text-stone-900 sm:text-3xl">{title}</h2>
-                {subtitle && <p className="mt-1.5 text-sm text-stone-600 sm:mt-2 sm:text-[15px]">{subtitle}</p>}
+                {subtitle && <p className={`mt-1.5 text-sm text-stone-600 sm:mt-2 sm:text-[15px] ${hide('subheadings')}`}>{subtitle}</p>}
             </div>
             {link && (
                 <Link

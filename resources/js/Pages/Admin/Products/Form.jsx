@@ -1,15 +1,17 @@
 import { useForm } from '@inertiajs/react';
-import { ExternalLink, ImagePlus, Star, Trash2, Undo2 } from 'lucide-react';
+import { ExternalLink, ImagePlus, Star, Trash2, Undo2, Wand2 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Button, Card, Field, MarkdownField, PageHeader, Select, slugify, Textarea, TextInput, Toggle } from '@/Components/Admin/ui';
 import DigitalFilesEditor, { ProductTypePicker } from '@/Components/Admin/DigitalFilesEditor';
 import VariantsEditor from '@/Components/Admin/VariantsEditor';
 import AdminLayout from '@/Layouts/AdminLayout';
+import ProductPhotoStudio from '@/Components/Admin/ProductPhotoStudio';
 import { putWithFiles } from '@/lib/forms';
 
 function ImageManager({ existing, form, maxImages, maxUploadMb }) {
     const input = useRef(null);
     const [dragging, setDragging] = useState(false);
+    const [studio, setStudio] = useState(null); // { source, name, newIndex? , existingId? }
     const { images: files, remove_images: removed, primary_image: primary } = form.data;
 
     const previews = useMemo(() => files.map((f) => URL.createObjectURL(f)), [files]);
@@ -58,14 +60,84 @@ function ImageManager({ existing, form, maxImages, maxUploadMb }) {
         }));
     };
 
+    // Product photo tool. A new upload is swapped in place; a saved photo is
+    // replaced by a new file (the old one is removed on save). Either way the
+    // original is remembered on the File so "Undo" can bring it back.
+    const applyStudioPhoto = (file) => {
+        const { newIndex, existingId } = studio;
+        setStudio(null);
+        if (newIndex !== undefined) {
+            const before = files[newIndex];
+            file.studioOriginal = before.studioOriginal || before;
+            if (before.studioReplaces) file.studioReplaces = before.studioReplaces;
+            form.setData('images', files.map((f, i) => (i === newIndex ? file : f)));
+            return;
+        }
+        file.studioReplaces = existingId;
+        const ref = `new:${files.length}`;
+        const swap = (r) => (r === `existing:${existingId}` ? ref : r);
+        const wasMain = effectivePrimary === `existing:${existingId}`;
+        form.setData((d) => ({
+            ...d,
+            images: [...d.images, file],
+            remove_images: [...d.remove_images, existingId],
+            primary_image: wasMain ? ref : d.primary_image,
+            variants: d.variants.map((v) => ({ ...v, image: swap(v.image) })),
+        }));
+    };
+
+    const undoStudio = (index) => {
+        const file = files[index];
+        if (file.studioOriginal) {
+            form.setData('images', files.map((f, i) => (i === index ? file.studioOriginal : f)));
+            return;
+        }
+        // It replaced a saved photo: drop it and bring the saved one back.
+        const id = file.studioReplaces;
+        const back = (r) => (r === `new:${index}` ? `existing:${id}` : shiftRef(r, index));
+        form.setData((d) => ({
+            ...d,
+            images: d.images.filter((_, i) => i !== index),
+            remove_images: d.remove_images.filter((r) => r !== id),
+            primary_image: back(d.primary_image),
+            variants: d.variants.map((v) => ({ ...v, image: back(v.image) })),
+        }));
+    };
+    const replacedIds = files.map((f) => f.studioReplaces).filter(Boolean);
+
     const imageErrors = Object.entries(form.errors)
         .filter(([k]) => k.startsWith('images'))
         .map(([, v]) => v);
 
-    const tile = (key, src, isPrimary, onPrimary, onRemove, faded = false, removedState = false) => (
+    const tile = (key, src, isPrimary, onPrimary, onRemove, faded = false, removedState = false, onStudio = null, onUndoStudio = null) => (
         <div key={key} className={`group relative aspect-square overflow-hidden rounded-xl border-2 bg-zinc-50 ${isPrimary ? 'border-zinc-900' : 'border-zinc-200'}`}>
             <img src={src} alt="" className={`h-full w-full object-cover ${faded ? 'opacity-30' : ''}`} />
             {isPrimary && <span className="absolute top-1.5 left-1.5 rounded-md bg-zinc-900 px-1.5 py-0.5 text-[10px] font-bold tracking-wide text-white uppercase">Main</span>}
+            {!removedState && (onUndoStudio || onStudio) && (
+                <div className="absolute top-1.5 right-1.5 flex gap-1">
+                    {onUndoStudio && (
+                        <button
+                            type="button"
+                            onClick={onUndoStudio}
+                            className="flex items-center gap-1 rounded-md bg-white/95 px-1.5 py-1 text-[11px] font-semibold text-zinc-800 shadow-sm hover:bg-white"
+                            title="Go back to the original photo"
+                        >
+                            <Undo2 size={12} /> Original
+                        </button>
+                    )}
+                    {onStudio && !onUndoStudio && (
+                        <button
+                            type="button"
+                            onClick={onStudio}
+                            className="rounded-md bg-white/95 p-1 text-violet-600 shadow-sm hover:bg-white"
+                            aria-label="Make product photo: remove the background"
+                            title="Make product photo (remove background)"
+                        >
+                            <Wand2 size={14} />
+                        </button>
+                    )}
+                </div>
+            )}
             <div className="absolute inset-x-1.5 bottom-1.5 flex justify-between gap-1">
                 {!removedState && !isPrimary ? (
                     <button
@@ -98,18 +170,21 @@ function ImageManager({ existing, form, maxImages, maxUploadMb }) {
             description={`The main image is shown on product cards. Up to ${maxImages} images, ${maxUploadMb} MB each — large phone photos are fine, they're optimised automatically without visible quality loss.`}
         >
             <div className="grid grid-cols-3 gap-3 sm:grid-cols-4">
-                {existing.map((img) => {
-                    const isRemoved = removed.includes(img.id);
-                    return tile(
-                        `e${img.id}`,
-                        img.url,
-                        !isRemoved && effectivePrimary === `existing:${img.id}`,
-                        () => form.setData('primary_image', `existing:${img.id}`),
-                        () => toggleRemoveExisting(img.id),
-                        isRemoved,
-                        isRemoved,
-                    );
-                })}
+                {existing
+                    .filter((img) => !replacedIds.includes(img.id))
+                    .map((img) => {
+                        const isRemoved = removed.includes(img.id);
+                        return tile(
+                            `e${img.id}`,
+                            img.url,
+                            !isRemoved && effectivePrimary === `existing:${img.id}`,
+                            () => form.setData('primary_image', `existing:${img.id}`),
+                            () => toggleRemoveExisting(img.id),
+                            isRemoved,
+                            isRemoved,
+                            () => setStudio({ source: img.large || img.url, name: `photo-${img.id}`, existingId: img.id }),
+                        );
+                    })}
                 {previews.map((src, i) =>
                     tile(
                         `n${i}`,
@@ -117,6 +192,10 @@ function ImageManager({ existing, form, maxImages, maxUploadMb }) {
                         effectivePrimary === `new:${i}`,
                         () => form.setData('primary_image', `new:${i}`),
                         () => removeNew(i),
+                        false,
+                        false,
+                        () => setStudio({ source: files[i], name: files[i].name, newIndex: i }),
+                        files[i].studioOriginal || files[i].studioReplaces ? () => undoStudio(i) : null,
                     ),
                 )}
                 {total < maxImages && (
@@ -151,7 +230,19 @@ function ImageManager({ existing, form, maxImages, maxUploadMb }) {
                     e.target.value = '';
                 }}
             />
-            {removed.length > 0 && <p className="mt-3 text-xs text-amber-700">{removed.length} image(s) will be removed when you save.</p>}
+            {total > 0 && (
+                <p className="mt-3 flex items-center gap-1.5 text-xs text-zinc-500">
+                    <Wand2 size={13} className="shrink-0 text-violet-600" />
+                    Tip: tap the wand on a photo to remove its background and put it on white, cream or any colour.
+                </p>
+            )}
+            {removed.length > replacedIds.length && (
+                <p className="mt-3 text-xs text-amber-700">{removed.length - replacedIds.length} image(s) will be removed when you save.</p>
+            )}
+            {studio && (
+                // The heavy part (the remover) only downloads when this opens.
+                <ProductPhotoStudio source={studio.source} name={studio.name} onClose={() => setStudio(null)} onUse={applyStudioPhoto} />
+            )}
             {imageErrors.length > 0 && <p className="mt-3 text-xs font-medium text-red-600">{imageErrors[0]}</p>}
             {form.progress && (
                 <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-zinc-100">

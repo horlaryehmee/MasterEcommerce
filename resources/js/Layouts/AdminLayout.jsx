@@ -23,6 +23,7 @@ import {
     TicketPercent,
     UserRound,
     Users,
+    Workflow,
     X,
     XCircle,
 } from 'lucide-react';
@@ -41,6 +42,7 @@ const NAV = [
     { key: 'templates', label: 'Templates', href: '/admin/templates', icon: LayoutTemplate, hint: 'Choose your website design' },
     { key: 'content', label: 'Website Content', short: 'Content', href: '/admin/content', icon: PanelsTopLeft, also: ['/admin/pages'], hint: 'Homepage, banners and pages' },
     { key: 'settings', label: 'Website Settings', short: 'Settings', href: '/admin/settings', icon: Settings, also: ['/admin/shipping-zones'], hint: 'Business, branding, checkout, SEO' },
+    { key: 'automations', label: 'Automations', href: '/admin/automations', icon: Workflow, also: ['/admin/abandoned-checkouts'], hint: 'Emails, alerts and tasks that run by themselves' },
     { key: 'updates', label: 'Updates', href: '/admin/updates', icon: RefreshCw, hint: 'Install new versions of your website' },
     { key: 'profile', label: 'Profile', href: '/admin/profile', icon: UserRound, hint: 'Your name, email and password' },
     { key: 'help', label: 'Help', href: '/admin/help', icon: LifeBuoy, hint: 'Step-by-step guides with pictures' },

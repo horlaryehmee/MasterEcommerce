@@ -21,7 +21,9 @@ class SecurityHeaders
         if (! $response->headers->has('Content-Security-Policy')) {
             $policy = "base-uri 'self'; object-src 'none'; frame-ancestors 'self'";
             if (\App\Support\Tracking::privatePage($request) && ! is_file(public_path('hot'))) {
-                $policy .= "; script-src 'self'; form-action 'self'";
+                // wasm-unsafe-eval: the in-browser product photo tool compiles WebAssembly
+                // (its runtime is served from our own build, never a CDN).
+                $policy .= "; script-src 'self' 'wasm-unsafe-eval'; form-action 'self'";
             }
             $response->headers->set('Content-Security-Policy', $policy);
         }

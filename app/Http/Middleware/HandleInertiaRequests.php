@@ -148,6 +148,8 @@ class HandleInertiaRequests extends Middleware
                 'bg' => $home->announcement_bg_color,
                 'color' => $home->announcement_text_color,
             ] : null,
+            // Website Content → Phone view: parts hidden on phones.
+            'mobile_hidden' => $home->mobileHidden(),
             'categories' => Category::query()->published()->ordered()
                 ->get(['id', 'name', 'slug'])
                 ->map(fn (Category $c) => ['name' => $c->name, 'url' => route('categories.show', $c->slug)]),

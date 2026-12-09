@@ -55,6 +55,20 @@ class OrderEmailsTest extends TestCase
         Mail::assertSent(OrderPlaced::class, fn (OrderPlaced $m) => ! $m->forOwner && $m->hasTo('ada@example.com') && $m->hasReplyTo('owner@shop.test'));
     }
 
+    public function test_without_any_order_or_business_email_the_owner_email_goes_to_the_admin_login(): void
+    {
+        $admin = $this->admin();
+        $this->settings(['email' => null, 'order_notification_email' => null]);
+        $this->placeOrder();
+
+        Mail::assertSent(OrderPlaced::class, fn (OrderPlaced $m) => $m->forOwner && $m->hasTo($admin->email));
+
+        // Admin → Automations shows it went out.
+        $last = \App\Support\Automations::lastRun('email.owner_new_order');
+        $this->assertTrue($last['ok']);
+        $this->assertStringStartsWith('Order #', $last['note']);
+    }
+
     public function test_new_order_emails_can_be_switched_off(): void
     {
         $this->settings(['email_owner_new_order' => false, 'email_customer_new_order' => false]);

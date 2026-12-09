@@ -57,6 +57,12 @@ class Review extends Model
         return $this->belongsTo(Product::class);
     }
 
+    /** The order that makes it a verified purchase (if any). */
+    public function order(): BelongsTo
+    {
+        return $this->belongsTo(Order::class);
+    }
+
     public function scopeApproved(Builder $query): Builder
     {
         return $query->where('status', 'approved');

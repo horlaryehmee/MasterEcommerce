@@ -71,6 +71,7 @@ class ReviewController extends Controller
         if ($status === 'pending') {
             app(AdminAlerts::class)->reviewWaiting($review);
         }
+        $request->session()->forget('review_prefill');
 
         return back()->with('review_submitted', $status === 'approved' ? 'published' : true);
     }
@@ -140,6 +141,10 @@ class ReviewController extends Controller
             'sorts' => self::SORTS,
             'form_token' => ReviewGuard::formToken(),
             'submitted' => session('review_submitted'),
+            // Arrived from a star in the review-request email: open the form, filled in.
+            'prefill' => ($p = session('review_prefill')) && ($p['product_id'] ?? null) === $product->id && ! session('review_submitted')
+                ? collect($p)->only(['rating', 'name', 'email'])->all()
+                : null,
         ];
     }
 }

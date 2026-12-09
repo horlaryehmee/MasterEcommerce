@@ -77,6 +77,10 @@ Route::prefix('admin')->name('admin.')->group(function () {
 
         Route::get('orders', [Admin\OrderController::class, 'index'])->name('orders.index');
         Route::get('orders/export', [Admin\OrderController::class, 'export'])->name('orders.export');
+        Route::get('automations', [Admin\AutomationController::class, 'index'])->name('automations.index');
+        Route::put('automations/{setting}', [Admin\AutomationController::class, 'update'])->name('automations.update');
+        Route::get('abandoned-checkouts', [Admin\AutomationController::class, 'checkouts'])->name('checkouts.index');
+        Route::patch('abandoned-checkouts/{checkout}', [Admin\AutomationController::class, 'dismiss'])->name('checkouts.dismiss');
         Route::get('reviews', [Admin\ReviewController::class, 'index'])->name('reviews.index');
         Route::post('reviews/bulk', [Admin\ReviewController::class, 'bulk'])->middleware('throttle:30,1')->name('reviews.bulk');
         Route::put('reviews/settings', [Admin\ReviewController::class, 'settings'])->name('reviews.settings');
@@ -192,7 +196,15 @@ Route::middleware('shop')->group(function () {
     Route::get('checkout', [Storefront\CheckoutController::class, 'show'])->name('checkout.show');
     Route::get('checkout/rates', [Storefront\CheckoutController::class, 'rates'])->middleware('throttle:120,1')->name('checkout.rates');
     Route::post('checkout', [Storefront\CheckoutController::class, 'store'])->middleware('throttle:10,1')->name('checkout.store');
+    // Abandoned-checkout recovery (Admin → Automations): saved as the customer types, reopened from the reminder email.
+    Route::post('checkout/draft', [Storefront\AutomationLinkController::class, 'draft'])->middleware('throttle:30,1')->name('checkout.draft');
+    Route::get('checkout/recover/{token}', [Storefront\AutomationLinkController::class, 'recover'])->where('token', '[A-Za-z0-9]{40}')->middleware(['signed', 'throttle:30,1'])->name('checkout.recover');
 });
+// Review-request email: a star opens the product's review form, filled in (verified purchase).
+Route::get('review/{token}/{product}/{rating}', [Storefront\AutomationLinkController::class, 'review'])->where(['token' => '[A-Za-z0-9]{40}', 'rating' => '[1-5]'])->middleware(['signed', 'throttle:30,1'])->name('reviews.start');
+// "Don't send me review or reminder emails" (order emails still go out).
+Route::get('emails/unsubscribe/{email}', [Storefront\AutomationLinkController::class, 'unsubscribe'])->middleware(['signed', 'throttle:30,1'])->name('emails.unsubscribe');
+Route::post('emails/unsubscribe/{email}', [Storefront\AutomationLinkController::class, 'confirmUnsubscribe'])->middleware(['signed', 'throttle:30,1'])->name('emails.unsubscribe.confirm');
 // Customers' order links keep working even if online ordering is later switched off.
 // Straight after checkout: the order just placed in this browser, with no private token in the address (see OrderController).
 Route::get('order/thanks', [Storefront\OrderController::class, 'thanks'])->name('orders.thanks');

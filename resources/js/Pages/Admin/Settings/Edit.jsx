@@ -1,4 +1,4 @@
-import { Link, router, useForm } from '@inertiajs/react';
+import { Link, router, useForm, usePage } from '@inertiajs/react';
 import { useState } from 'react';
 import { ArrowRightLeft, BadgeDollarSign, Building2, ChevronDown, ChevronRight, ChevronUp, Code2, Copy, ExternalLink, Hourglass, Mail as MailIcon, Palette, Pencil, Plus, Search as SearchIcon, Share2, ShoppingCart, Target, Trash2, Truck } from 'lucide-react';
 import { SOCIAL_ICONS, WhatsAppIcon } from '@/Components/Icons';
@@ -729,6 +729,7 @@ function Shop({ s, hasWhatsapp, mail, paystack, flutterwave }) {
     });
     const d = form.data;
     const toggle = (key) => ({ checked: d[key], onChange: (v) => form.setData(key, v), error: form.errors[key] });
+    const loginEmail = usePage().props.auth?.user?.email;
 
     return (
         <form
@@ -755,7 +756,7 @@ function Shop({ s, hasWhatsapp, mail, paystack, flutterwave }) {
                     )}
                     <Toggle label="Email me about new orders" description="An order summary with the customer’s contact details and a link to the order. Reply to it to email the customer." {...toggle('email_owner_new_order')} />
                     {d.email_owner_new_order && (
-                        <TextInput label="Send new-order emails to" type="email" maxLength={160} optional placeholder={s.email || 'you@example.com'} help={s.email ? `Leave blank to use your business email (${s.email}).` : 'Add an address to get an email for every new order.'} {...bind(form, 'order_notification_email')} />
+                        <TextInput label="Send new-order emails to" type="email" maxLength={160} optional placeholder={s.email || 'you@example.com'} help={s.email ? `Leave blank to use your business email (${s.email}).` : `Leave blank to use your login email${loginEmail ? ` (${loginEmail})` : ''}.`} {...bind(form, 'order_notification_email')} />
                     )}
                     <Toggle label="Send customers an order confirmation" description="Their order summary, delivery details, how to pay (with your bank details for bank transfer) and a link to view the order." {...toggle('email_customer_new_order')} />
                     <Toggle label="Email customers when their order changes" description="When you mark an order Confirmed, Out for delivery, Completed or Cancelled, or mark the payment Paid or Refunded." {...toggle('email_customer_updates')} />

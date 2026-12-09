@@ -489,6 +489,7 @@ class ProductController extends Controller
                 'images' => $product->images->map(fn (ProductImage $i) => [
                     'id' => $i->id,
                     'url' => Media::url($i->path, 'sm'),
+                    'large' => Media::url($i->path),
                     'is_primary' => $i->is_primary,
                 ]),
                 'type' => $product->type ?: 'physical',

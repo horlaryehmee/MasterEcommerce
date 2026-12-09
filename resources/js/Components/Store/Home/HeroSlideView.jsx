@@ -1,5 +1,6 @@
 import { ArrowRight } from 'lucide-react';
 import { WhatsAppIcon } from '@/Components/Icons';
+import usePhoneHidden from '@/hooks/usePhoneHidden';
 import Img from '../Img';
 import SmartLink from '../SmartLink';
 
@@ -48,11 +49,32 @@ function SlideButton({ button, light, mobile }) {
     );
 }
 
+/**
+ * Website Content → Phone view: on phones, drop the text parts the owner switched off.
+ * With nothing left, the slide becomes a plain image that opens the button's link.
+ * A hidden heading is kept for screen readers and search engines.
+ */
+function forPhone(slide, hide) {
+    if (slide.image_only) return slide;
+    const off = (key, value) => (hide.has(key) ? null : value);
+    const s = {
+        ...slide,
+        eyebrow: off('hero_eyebrow', slide.eyebrow),
+        heading: off('hero_heading', slide.heading),
+        description: off('hero_description', slide.description),
+        primary: off('hero_button', slide.primary),
+        srHeading: hide.has('hero_heading') ? slide.heading : null,
+    };
+    if (s.eyebrow || s.heading || s.description || s.primary) return s;
+    return { ...s, image_only: true, link: slide.link || slide.primary?.link };
+}
+
 /** Eyebrow, heading, description and the button. Always centred on phones. */
 function SlideText({ slide, light, mobile, centered, alignRight, Heading }) {
     const center = mobile || centered;
     return (
-        <div className={`${light ? 'text-white' : 'text-stone-950'} ${center ? 'text-center' : alignRight ? 'text-right' : ''}`}>
+        // The first visible line never keeps a top margin (parts can be hidden on phones).
+        <div className={`[&>:first-child]:mt-0 ${light ? 'text-white' : 'text-stone-950'} ${center ? 'text-center' : alignRight ? 'text-right' : ''}`}>
             {slide.eyebrow && <p className={`text-xs font-semibold tracking-[0.18em] uppercase ${light ? 'text-white/75' : 'text-accent'}`}>{slide.eyebrow}</p>}
             {slide.heading && (
                 <Heading className={`mt-2 font-extrabold tracking-tight text-balance ${mobile ? 'text-[1.9rem] leading-[1.1]' : 'text-4xl leading-[1.08] lg:text-5xl xl:text-6xl'}`}>{slide.heading}</Heading>
@@ -63,6 +85,7 @@ function SlideText({ slide, light, mobile, centered, alignRight, Heading }) {
                     <SlideButton button={slide.primary} light={light} mobile={mobile} />
                 </div>
             )}
+            {slide.srHeading && <Heading className="sr-only">{slide.srHeading}</Heading>}
         </div>
     );
 }
@@ -75,8 +98,10 @@ function SlideText({ slide, light, mobile, centered, alignRight, Heading }) {
  * middle of the image (or below it), and the height is a share of the screen
  * (Website Content → Hero).
  */
-export default function HeroSlideView({ slide, device, heights, eager = false, roomForText = false, headingLevel = 'h2', mobileText = 'below', mobileAlign = 'bottom', shade = 'strong' }) {
+export default function HeroSlideView({ slide: original, device, heights, eager = false, roomForText = false, headingLevel = 'h2', mobileText = 'below', mobileAlign = 'bottom', shade = 'strong' }) {
     const mobile = device === 'mobile';
+    const hide = usePhoneHidden();
+    const slide = mobile ? forPhone(original, hide) : original;
     const image = mobile ? slide.mobile_image || slide.image : slide.image;
     const Heading = headingLevel;
     const light = slide.theme !== 'dark';
@@ -112,7 +137,10 @@ export default function HeroSlideView({ slide, device, heights, eager = false, r
             {picture}
 
             {slide.image_only ? (
-                slide.link && <SmartLink href={slide.link} className="absolute inset-0" aria-label={slide.image?.alt || 'View offer'} />
+                <>
+                    {slide.srHeading && <Heading className="sr-only">{slide.srHeading}</Heading>}
+                    {slide.link && <SmartLink href={slide.link} className="absolute inset-0" aria-label={slide.srHeading || slide.image?.alt || 'View offer'} />}
+                </>
             ) : (
                 <>
                     {SHADE[shade] && <div className={`absolute inset-0 ${mobile ? SHADE[shade].mobile[valign][light ? 'light' : 'dark'] : SHADE[shade].desktop[light ? 'light' : 'dark'][position]}`} aria-hidden />}

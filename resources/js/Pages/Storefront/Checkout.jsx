@@ -1,4 +1,5 @@
 import { Link, router, useForm } from '@inertiajs/react';
+import axios from 'axios';
 import { Banknote, Check, CreditCard, ChevronDown, Download, Info, Landmark, Loader2, Lock, Package, Store, Truck } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
 import { WhatsAppIcon } from '@/Components/Icons';
@@ -157,13 +158,32 @@ function useShippingRates(country, state, postcode, initial, refreshKey) {
     return { rates, loading };
 }
 
-export default function Checkout({ digitalOnly = false, hasDigital = false, items, subtotal, discount = 0, coupon, couponsEnabled, couponNotice, countries, states, defaultCountry, shippingConfigured, initialRates, paymentMethods, money, currencyNote = null }) {
+/**
+ * Abandoned-checkout recovery (when switched on): once there's a phone number or
+ * email, the details are saved quietly a moment after the customer stops typing,
+ * so a reminder can bring them back if they leave. Failures are ignored.
+ */
+function useCheckoutDraft(enabled, name, phone, email) {
+    useEffect(() => {
+        const usablePhone = phone.replace(/\D/g, '').length >= 7;
+        const usableEmail = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email.trim());
+        if (!enabled || (!usablePhone && !usableEmail)) return;
+        const t = setTimeout(() => {
+            axios
+                .post('/checkout/draft', { customer_name: name, customer_phone: usablePhone ? phone : '', customer_email: usableEmail ? email.trim() : '' })
+                .catch(() => {});
+        }, 1500);
+        return () => clearTimeout(t);
+    }, [enabled, name, phone, email]);
+}
+
+export default function Checkout({ digitalOnly = false, hasDigital = false, items, subtotal, discount = 0, coupon, couponsEnabled, couponNotice, countries, states, defaultCountry, shippingConfigured, initialRates, paymentMethods, money, currencyNote = null, prefill = null, saveDraft = false }) {
     const form = useForm({
-        customer_name: '',
-        customer_phone: '',
+        customer_name: prefill?.customer_name ?? '',
+        customer_phone: prefill?.customer_phone ?? '',
         whatsapp_same: true,
         customer_whatsapp: '',
-        customer_email: '',
+        customer_email: prefill?.customer_email ?? '',
         country: defaultCountry,
         state: '',
         city: '',
@@ -181,6 +201,8 @@ export default function Checkout({ digitalOnly = false, hasDigital = false, item
     };
     const fmt = (n) => formatMoney(n, money);
     const err = form.errors;
+
+    useCheckoutDraft(saveDraft, d.customer_name, d.customer_phone, d.customer_email);
 
     const countryStates = states[d.country] || null;
     const { rates, loading } = useShippingRates(d.country, d.state, d.postcode, initialRates, `${coupon?.code ?? ''}:${discount}`);
@@ -237,6 +259,7 @@ export default function Checkout({ digitalOnly = false, hasDigital = false, item
                                 <Input label="Phone number" type="tel" autoComplete="tel" inputMode="tel" required maxLength={40} placeholder="0801 234 5678" value={d.customer_phone} onChange={(e) => set('customer_phone', e.target.value)} error={err.customer_phone} />
                                 <Input label="Email" type="email" autoComplete="email" optional={!emailRequired} required={emailRequired} maxLength={160} placeholder={hasDigital ? 'Your download links are sent here' : d.payment_method in ONLINE ? 'Your payment receipt is sent here' : 'For your order confirmation'} value={d.customer_email} onChange={(e) => set('customer_email', e.target.value)} error={err.customer_email} />
                             </div>
+                            {saveDraft && <p className="-mt-1 text-xs text-stone-500">We save your details as you type, so you can pick up where you left off if you get interrupted.</p>}
                             <div className="rounded-2xl bg-stone-50 p-4">
                                 <label className="flex cursor-pointer items-center gap-3 text-sm text-stone-800">
                                     <input

@@ -63,6 +63,10 @@ class CheckoutController extends StorefrontController
                 'base' => \App\Support\Currency::base($s),
                 'baseOptions' => array_values($s->paymentMethods(\App\Support\Currency::base($s))),
             ] : null,
+            // Opened from a cart reminder: the customer's details, filled in.
+            'prefill' => session()->pull('checkout_prefill'),
+            // Abandoned-checkout recovery is on: the page saves details as they're typed (and says so).
+            'saveDraft' => (bool) $s->cart_recovery_enabled,
             'track' => [Tracking::beginCheckout($this->cart->lines(), $this->cart->total(), $coupon['coupon']->code ?? null)],
         ], Seo::make()->title('Checkout')->noindex());
     }
@@ -244,6 +248,7 @@ class CheckoutController extends StorefrontController
         });
 
         $this->cart->clear();
+        app(\App\Services\SalesAutomations::class)->recovered($request, $order);
         Collector::linkOrder($request, $order);
         // Let this browser reopen its own orders.
         $request->session()->push('orders', $order->token);

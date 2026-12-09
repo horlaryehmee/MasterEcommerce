@@ -57,8 +57,15 @@ function Breakdown({ breakdown, count, rating, onPick }) {
 }
 
 /** The write-a-review form. `website` is a hidden honeypot; `form_token` times the form. */
-function ReviewForm({ slug, token, onClose }) {
-    const form = useForm({ rating: 0, name: '', email: '', title: '', body: '', website: '', form_token: token });
+function ReviewForm({ slug, token, onClose, prefill = null }) {
+    const form = useForm({ rating: prefill?.rating ?? 0, name: prefill?.name ?? '', email: prefill?.email ?? '', title: '', body: '', website: '', form_token: token });
+    const box = useRef(null);
+    // From the review-request email: bring the form into view, ready for the words.
+    useEffect(() => {
+        if (!prefill) return;
+        box.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        box.current?.querySelector('textarea')?.focus({ preventScroll: true });
+    }, []); // eslint-disable-line react-hooks/exhaustive-deps
     const field = 'h-11 w-full rounded-xl border border-stone-300 bg-white px-3.5 text-[15px] text-stone-900 focus:border-stone-900 focus:ring-0 focus:outline-none';
     const err = (k) => form.errors[k] && <p className="mt-1 text-xs font-medium text-red-600">{form.errors[k]}</p>;
 
@@ -68,6 +75,7 @@ function ReviewForm({ slug, token, onClose }) {
                 e.preventDefault();
                 form.post(`/products/${slug}/reviews`, { preserveScroll: true, onSuccess: onClose });
             }}
+            ref={box}
             className="space-y-4 rounded-3xl border border-stone-200 bg-white p-5 sm:p-6"
         >
             <div className="flex items-center justify-between">
@@ -76,6 +84,8 @@ function ReviewForm({ slug, token, onClose }) {
                     <X size={18} />
                 </button>
             </div>
+
+            {prefill && <p className="-mt-1 rounded-2xl bg-emerald-50 px-4 py-3 text-sm text-emerald-900">Thanks for your order! Your rating is in — add a few words about what you liked, and it’ll show as a verified purchase.</p>}
 
             <StarInput value={form.data.rating} onChange={(v) => form.setData('rating', v)} error={form.errors.rating} />
 
@@ -140,7 +150,7 @@ export default function ProductReviews({ reviews, slug }) {
     const [rating, setRating] = useState(0);
     const [loading, setLoading] = useState(false);
     const [failed, setFailed] = useState(false);
-    const [writing, setWriting] = useState(false);
+    const [writing, setWriting] = useState(!!reviews.prefill);
     const [thanks, setThanks] = useState(reviews.submitted);
     const latest = useRef(0);
 
@@ -222,7 +232,7 @@ export default function ProductReviews({ reviews, slug }) {
                     )}
                     {writing && (
                         <div className="mb-8">
-                            <ReviewForm slug={slug} token={reviews.form_token} onClose={() => setWriting(false)} />
+                            <ReviewForm slug={slug} token={reviews.form_token} prefill={reviews.prefill} onClose={() => setWriting(false)} />
                         </div>
                     )}
                     {reviews.count > 0 && (

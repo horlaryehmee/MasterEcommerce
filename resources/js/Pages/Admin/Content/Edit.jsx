@@ -1,5 +1,5 @@
 import { Link, useForm } from '@inertiajs/react';
-import { ArrowDown, ArrowUp, BadgeCheck, GalleryHorizontalEnd, ChevronRight, ExternalLink, FileText, Images, LayoutGrid, Megaphone, Info, PanelBottom, Pencil, Plus, Search, Sparkles, Star, Tag, Trash2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, BadgeCheck, GalleryHorizontalEnd, ChevronRight, ExternalLink, FileText, Images, LayoutGrid, Megaphone, Info, PanelBottom, Pencil, Plus, Search, Smartphone, Sparkles, Star, Tag, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { Badge, Button, Card, ColorInput, FormActions, ImageField, MarkdownField, PageHeader, Select, TextInput, Textarea, Toggle } from '@/Components/Admin/ui';
 import HeroEditor from '@/Components/Admin/HeroEditor';
@@ -17,6 +17,7 @@ const TABS = [
     ['promo', 'Promotional banner'],
     ['about', 'About section'],
     ['why', 'Why choose us'],
+    ['mobile', 'Phone view'],
     ['footer', 'Footer'],
     ['pages', 'Pages'],
 ];
@@ -33,6 +34,7 @@ const MENU = [
         ['promo', Tag, 'bg-rose-500', 'Promotional banner'],
         ['about', Info, 'bg-emerald-500', 'Short story about your business'],
         ['why', BadgeCheck, 'bg-teal-500', 'Reasons to shop with you'],
+        ['mobile', Smartphone, 'bg-slate-600', 'Choose what shows on phones'],
     ]],
     ['Everywhere', [
         ['footer', PanelBottom, 'bg-zinc-700', 'Footer text and links'],
@@ -401,6 +403,57 @@ function Pages({ pages }) {
 
 const SEPARATORS = ['✱', '•', '✦', '★', '◆', '|', '—', '✿'];
 
+/**
+ * Phone view: switch homepage parts off on phones only. Switches read "on = shows",
+ * and the list of hidden parts is what's saved.
+ */
+function PhoneView({ home, parts }) {
+    const groups = [
+        ['sections', 'Sections', 'Turn off whole sections to keep the phone homepage short.'],
+        ['details', 'Text', 'Keep the sections but hide some of their text.'],
+    ];
+    return (
+        <SectionForm
+            section="mobile"
+            title="Phone view"
+            description="Choose what shows on phones. Computers and tablets always show everything, so you can keep a shorter, cleaner homepage on small screens."
+            initial={{ mobile_hidden: home.mobile_hidden ?? [] }}
+        >
+            {(form) => {
+                const hidden = form.data.mobile_hidden;
+                const set = (key, shown) => form.setData('mobile_hidden', shown ? hidden.filter((k) => k !== key) : [...hidden, key]);
+                return (
+                    <>
+                        {groups.map(([group, title, help]) => (
+                            <fieldset key={group}>
+                                <legend className="text-sm font-semibold text-zinc-900">{title}</legend>
+                                <p className="mt-0.5 text-[13px] text-zinc-500 sm:text-xs">{help}</p>
+                                <div className="mt-3 divide-y divide-zinc-100 rounded-xl border border-zinc-200 px-4">
+                                    {parts
+                                        .filter((p) => p.group === group)
+                                        .map((p) => (
+                                            <div key={p.key} className="py-3">
+                                                <Toggle label={p.label} description={p.hint} checked={!hidden.includes(p.key)} onChange={(shown) => set(p.key, shown)} />
+                                            </div>
+                                        ))}
+                                </div>
+                            </fieldset>
+                        ))}
+                        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-zinc-50 px-4 py-3 text-[13px] text-zinc-600 sm:text-xs">
+                            <span>A section switched off in its own tab stays hidden on every screen. A hidden hero heading is still read by search engines and screen readers.</span>
+                            {hidden.length > 0 && (
+                                <button type="button" onClick={() => form.setData('mobile_hidden', [])} className="font-semibold text-zinc-900 underline-offset-2 hover:underline">
+                                    Show everything
+                                </button>
+                            )}
+                        </div>
+                    </>
+                );
+            }}
+        </SectionForm>
+    );
+}
+
 function MarqueeSection({ home, speeds }) {
     return (
         <SectionForm
@@ -507,7 +560,7 @@ function MarqueeSection({ home, speeds }) {
     );
 }
 
-export default function ContentEdit({ home, footer, categories, products, pages, icons, slides, heroOptions, marqueeSpeeds }) {
+export default function ContentEdit({ home, footer, categories, products, pages, icons, slides, heroOptions, marqueeSpeeds, mobileParts }) {
     const initial = new URLSearchParams(typeof window !== 'undefined' ? window.location.search : '').get('tab');
     const [tab, setTab] = useState(() => (TABS.some(([k]) => k === initial) ? initial : 'hero'));
     // Phones show the section menu until a section is opened.
@@ -536,6 +589,7 @@ export default function ContentEdit({ home, footer, categories, products, pages,
         promo: <Promo home={home} />,
         about: <About home={home} />,
         why: <Why home={home} icons={icons} />,
+        mobile: <PhoneView home={home} parts={mobileParts} />,
         footer: <Footer footer={footer} />,
         pages: <Pages pages={pages} />,
     };

@@ -6,6 +6,7 @@ use App\Models\Order;
 use App\Models\Payment;
 use App\Models\PushSubscription;
 use App\Support\AppIcon;
+use App\Support\Automations;
 use App\Support\Money;
 use Illuminate\Support\Facades\Log;
 use Throwable;
@@ -93,9 +94,12 @@ class AdminAlerts
         }
         defer(function () use ($make) {
             try {
-                $this->push->notify($this->payload($make()));
+                $payload = $this->payload($make());
+                $this->push->notify($payload);
+                Automations::record('push', true, $payload['title']);
             } catch (Throwable $e) {
                 Log::warning('Admin notification failed', ['error' => $e->getMessage()]);
+                Automations::record('push', false, $e->getMessage());
             }
         });
     }

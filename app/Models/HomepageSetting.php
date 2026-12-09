@@ -64,6 +64,34 @@ class HomepageSetting extends Model
 
     public const MARQUEE_SPEEDS = ['slow' => 'Slow', 'normal' => 'Normal', 'fast' => 'Fast'];
 
+    /**
+     * Website Content → Phone view: parts that can be hidden on phones only
+     * (desktop and tablet keep showing them). key => [group, label, hint].
+     */
+    public const MOBILE_PARTS = [
+        'announcement' => ['sections', 'Announcement bar', 'The slim message at the very top'],
+        'hero' => ['sections', 'Hero banner & slider', 'The big banner at the top of the homepage'],
+        'marquee' => ['sections', 'Scrolling text strip', 'The moving line of short messages'],
+        'categories' => ['sections', 'Featured categories', '“Shop by Category”'],
+        'featured' => ['sections', 'Featured products', 'Your hand-picked products'],
+        'new_arrivals' => ['sections', 'New arrivals', 'Your latest products'],
+        'promo' => ['sections', 'Promotional banner', 'Your offer or sale banner'],
+        'why' => ['sections', 'Why choose us', 'Reasons to shop with you'],
+        'reviews' => ['sections', 'Customer reviews', '“What our customers say”'],
+        'about' => ['sections', 'About section', 'Your short story'],
+        'hero_eyebrow' => ['details', 'Small text above the hero heading', 'The short label over the big heading'],
+        'hero_heading' => ['details', 'Hero heading', 'The big title on the banner'],
+        'hero_description' => ['details', 'Hero sub text', 'The sentence under the heading'],
+        'hero_button' => ['details', 'Hero button', 'The button on the banner'],
+        'subheadings' => ['details', 'Section sub text', 'The line under each section title, like “Fresh styles every week”'],
+    ];
+
+    /** Phone-hidden parts, limited to the ones that still exist. */
+    public function mobileHidden(): array
+    {
+        return array_values(array_intersect($this->mobile_hidden ?? [], array_keys(self::MOBILE_PARTS)));
+    }
+
     protected $guarded = ['id', 'created_at', 'updated_at'];
 
     protected $attributes = [
@@ -121,6 +149,7 @@ class HomepageSetting extends Model
             'about_enabled' => 'boolean',
             'why_enabled' => 'boolean',
             'why_items' => 'array',
+            'mobile_hidden' => 'array',
         ];
     }
 

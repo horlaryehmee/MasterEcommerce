@@ -3,6 +3,7 @@ import { ChevronDown, Menu, Phone, Search, ShoppingCart, X } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { WhatsAppIcon } from '@/Components/Icons';
 import useHideOnScroll from '@/hooks/useHideOnScroll';
+import usePhoneHidden from '@/hooks/usePhoneHidden';
 import useTheme from '@/hooks/useTheme';
 import { openCart } from '@/lib/cart';
 import CurrencySwitcher, { CurrencyToggle } from './CurrencySwitcher';
@@ -40,6 +41,7 @@ export function Logo({ className = '' }) {
 
 /** Long messages that don't fit on one line scroll gently sideways instead of being cut off. */
 function AnnouncementBar({ announcement }) {
+    const hide = usePhoneHidden();
     const box = useRef(null);
     const text = useRef(null);
     const [overflows, setOverflows] = useState(false);
@@ -76,7 +78,7 @@ function AnnouncementBar({ announcement }) {
     );
 
     return (
-        <div style={{ backgroundColor: announcement.bg, color: announcement.color }} className="text-center text-xs font-medium sm:text-sm">
+        <div style={{ backgroundColor: announcement.bg, color: announcement.color }} className={`text-center text-xs font-medium sm:text-sm ${hide('announcement')}`}>
             <div className="container-page flex min-h-9 items-center justify-center py-2">
                 {announcement.link ? (
                     <SmartLink href={announcement.link} className="block min-w-0 flex-1 underline-offset-2 hover:underline">
@@ -276,20 +278,22 @@ export default function Header() {
             <>
                 <AnnouncementBar announcement={store?.announcement} />
                 <header className={shell}>
-                    <div className="container-page grid h-16 grid-cols-[1fr_auto_1fr] items-center gap-2 lg:h-20">
+                    {/* Equal side columns keep the logo exactly in the middle. On phones it's just
+                        menu | logo | cart: search lives in the bottom bar and the menu, and the
+                        currency choice is in the menu. */}
+                    <div className="container-page grid h-16 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 lg:h-20">
                         <div className="flex items-center gap-1">
                             {menuButton}
                             <span className="hidden lg:block">{searchToggle}</span>
                         </div>
                         <Logo className="justify-self-center" />
                         <div className="flex items-center justify-end gap-1">
-                            <span className="lg:hidden">{searchToggle}</span>
                             {store?.whatsapp_url && (
                                 <a href={store.whatsapp_url} target="_blank" rel="noopener noreferrer" className="hidden rounded-full p-2.5 text-stone-700 transition hover:bg-stone-100 sm:inline-flex" aria-label="Chat on WhatsApp">
                                     <WhatsAppIcon size={20} />
                                 </a>
                             )}
-                            <CurrencySwitcher />
+                            <CurrencySwitcher className="hidden sm:block" />
                             <CartLink />
                         </div>
                     </div>

@@ -60,7 +60,15 @@ export default function OrdersIndex({ orders, filters, statuses, paymentStatuses
 
     return (
         <AdminLayout title="Orders">
-            <PageHeader title="Orders" description="Orders placed through your website's checkout." />
+            <PageHeader
+                title="Orders"
+                description="Orders placed through your website's checkout."
+                actions={
+                    <Link href="/admin/abandoned-checkouts" className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-zinc-200 bg-white px-3.5 text-sm font-medium text-zinc-700 shadow-xs transition hover:border-zinc-300 active:scale-95">
+                        Abandoned checkouts
+                    </Link>
+                }
+            />
             {receiptsWaiting > 0 && !filters.receipt && (
                 <button type="button" onClick={() => apply({ receipt: 'pending' })} className="mb-4 flex w-full items-center justify-between gap-3 rounded-2xl border border-sky-200 bg-sky-50 px-4 py-3 text-left text-sm text-sky-950 hover:bg-sky-100">
                     <span>

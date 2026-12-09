@@ -25,7 +25,7 @@ use RuntimeException;
 /** "Website Content": homepage sections, footer text and informational pages. */
 class ContentController extends Controller
 {
-    public const SECTIONS = ['announcement', 'hero', 'marquee', 'categories', 'featured', 'new_arrivals', 'promo', 'about', 'why', 'footer'];
+    public const SECTIONS = ['announcement', 'hero', 'marquee', 'categories', 'featured', 'new_arrivals', 'promo', 'about', 'why', 'footer', 'mobile'];
 
     /** Image fields per section: request field => settings column. */
     protected const IMAGES = [
@@ -49,6 +49,7 @@ class ContentController extends Controller
                     'hero_autoplay', 'hero_interval', 'hero_mobile_vh',
                 ]),
                 'why_items' => $home->why_items ?? [],
+                'mobile_hidden' => $home->mobileHidden(),
                 'marquee_items' => $home->marquee_items ?? [],
                 'hero_image_url' => Media::url($home->hero_image_path, 'sm'),
                 'hero_mobile_image_url' => Media::url($home->hero_mobile_image_path, 'sm'),
@@ -81,6 +82,8 @@ class ContentController extends Controller
                     'updated_at' => $p->updated_at?->diffForHumans(),
                 ])->values(),
             'icons' => HomepageSetting::WHY_ICONS,
+            'mobileParts' => collect(HomepageSetting::MOBILE_PARTS)
+                ->map(fn ($p, $key) => ['key' => $key, 'group' => $p[0], 'label' => $p[1], 'hint' => $p[2]])->values(),
             'marqueeSpeeds' => HomepageSetting::MARQUEE_SPEEDS,
             'slides' => HeroSlide::query()->ordered()->get()->map(fn (HeroSlide $s) => [
                 ...$s->only('id', 'eyebrow', 'heading', 'description', 'button_text', 'button_link', 'secondary_text', 'secondary_link', 'content_mode', 'link', 'text_position', 'text_theme', 'is_active'),
@@ -186,6 +189,10 @@ class ContentController extends Controller
             $data['marquee_bg_color'] = Color::sanitize($data['marquee_bg_color'] ?? null, '#FFFFFF');
             $data['marquee_text_color'] = Color::sanitize($data['marquee_text_color'] ?? null, '#111111');
             $data['marquee_accent_color'] = Color::isHex($data['marquee_accent_color'] ?? null) ? strtoupper($data['marquee_accent_color']) : null;
+        }
+
+        if ($section === 'mobile') {
+            $data['mobile_hidden'] = array_values(array_unique($data['mobile_hidden'] ?? []));
         }
 
         if ($section === 'announcement') {
@@ -308,6 +315,10 @@ class ContentController extends Controller
                 'why_items.*.icon' => ['nullable', Rule::in(array_keys(HomepageSetting::WHY_ICONS))],
                 'why_items.*.title' => ['required', 'string', 'max:80'],
                 'why_items.*.text' => ['nullable', 'string', 'max:255'],
+            ],
+            'mobile' => [
+                'mobile_hidden' => ['nullable', 'array'],
+                'mobile_hidden.*' => ['string', Rule::in(array_keys(HomepageSetting::MOBILE_PARTS))],
             ],
             'footer' => [
                 'footer_description' => ['nullable', 'string', 'max:500'],

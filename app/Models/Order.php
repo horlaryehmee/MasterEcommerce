@@ -74,6 +74,9 @@ class Order extends Model
             'delivery_fee' => 'decimal:2',
             'total' => 'decimal:2',
             'paid_at' => 'datetime',
+            'completed_at' => 'datetime',
+            'review_requested_at' => 'datetime',
+            'payment_reminded_at' => 'datetime',
             'payment_reported_at' => 'datetime',
         ];
     }
@@ -91,6 +94,10 @@ class Order extends Model
             if ($order->isDigitalOnly() && $order->isDirty('payment_status') && $order->payment_status === 'paid'
                 && in_array($order->status, self::DIGITAL_AUTO_COMPLETE, true)) {
                 $order->status = 'completed';
+            }
+            // When it was completed (review requests count the days from here).
+            if ($order->isDirty('status')) {
+                $order->completed_at = $order->status === 'completed' ? ($order->completed_at ?? now()) : null;
             }
         });
         // Short, sequential, human-friendly order numbers: #1001, #1002, ...

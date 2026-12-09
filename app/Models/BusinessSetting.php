@@ -122,6 +122,10 @@ class BusinessSetting extends Model
             'email_owner_new_order' => 'boolean',
             'email_customer_new_order' => 'boolean',
             'email_customer_updates' => 'boolean',
+            'review_requests_enabled' => 'boolean',
+            'review_request_days' => 'integer',
+            'cart_recovery_enabled' => 'boolean',
+            'payment_reminders_enabled' => 'boolean',
             'search_engines_visible' => 'boolean',
             'track_admins' => 'boolean',
             'stats_enabled' => 'boolean',
@@ -191,10 +195,14 @@ class BusinessSetting extends Model
         return array_intersect_key(Order::PAYMENT_METHODS, array_flip($keys));
     }
 
-    /** Where new-order emails go: the order email, or else the business email. */
+    /**
+     * Where new-order emails go: the order email, else the business email, else
+     * the admin's own login email, so a new order is never left unannounced.
+     */
     public function orderNotificationAddress(): ?string
     {
-        return ($this->order_notification_email ?: $this->email) ?: null;
+        return ($this->order_notification_email ?: $this->email)
+            ?: User::query()->orderBy('id')->value('email');
     }
 
     /** Currency format for client-side totals; mirrors App\Support\Money. */
